@@ -1,5 +1,5 @@
 import { choice, fail, field, json, objectBody, requireUser, rows, statement } from './core.js'
-import { commitCourse, editableCourse, expectEditor, expectRevision, guardCourse, sharedCourse, stageAlias } from './course-access.js'
+import { commitCourse, editableCourse, expectEditor, expectRevision, guardCourse, publishStages, sharedCourse, stageAlias } from './course-access.js'
 import { checkpoint } from './course-history.js'
 import {
   assertSubmissionMarkers, courseAtRevision, courseDetail, readableStage, stageDetail, stageInput,
@@ -48,8 +48,14 @@ export async function saveCourseSharing(db, user, id, input) {
     SELECT COUNT(*) AS total FROM users WHERE id <> 'workshop-examples' AND id IN (SELECT value FROM json_each(?))
   `, rawIds).first()
   if (found.total !== ids.length) fail(404, '所选协作者中有账号不存在。')
+  // 开放协作会把课程设为公开，公开课程里的关卡也要一起公开。
+  const publishing = mode === 'public' && course.visibility !== 'public'
+  const stageIds = publishing
+    ? (await rows(statement(db, 'SELECT stage_id FROM course_stages WHERE course_id = ?', id))).map(row => row.stage_id)
+    : []
   await commitCourse(db, [
     guardCourse(db, id, user.id, revision, { ownerOnly: true }),
+    ...(publishing ? [publishStages(db, stageIds)] : []),
     statement(db, `
       UPDATE courses SET edit_mode = ?1, visibility = CASE WHEN ?1 = 'public' THEN 'public' ELSE visibility END
       WHERE id = ?2

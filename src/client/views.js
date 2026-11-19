@@ -376,7 +376,7 @@ export function pickedStages(editor) {
     const depNote = deps.length
       ? `<small class="dep-note">${icon('lock', 13)} 需先学会：${esc(deps.map(dep => titles.get(dep) ?? dep).join('、'))}</small>` : ''
     return `<li><span class="step-number">${index + 1}</span><div class="step-text"><strong>${esc(stage?.title ?? id)}</strong>
-      <small>${stage?.visibility === 'public' ? '公开' : '私有'}${stage?.owned ? ' · 我的关卡' : stage?.author ? ` · ${esc(stage.author)}` : ''}${stage?.alias ? ' · /' + esc(stage.alias) : ''}</small>${depNote}</div>
+      <small>${stage?.owned ? '我的关卡' : stage?.author ? esc(stage.author) : ''}${stage?.alias ? ' · /' + esc(stage.alias) : ''}</small>${depNote}</div>
       <div class="stage-row-actions">${index > 0 ? button('pick-deps', '', 'icon-btn', 'lock', `${attrs} aria-label="设置前置关卡" title="前置关卡"`) : ''}
       ${editor.course ? button('edit-course-lesson', '', 'icon-btn', 'pen',
         `${attrs} aria-label="编辑课程讲义" title="编辑课程讲义"`)
@@ -445,7 +445,7 @@ export function courseEditor(editor) {
         ${!item.id || item.owned ? button('pick-stage', '引用已有', 'btn', 'link') : ''}${button('new-stage', '新建关卡', 'btn', 'plus')}
       </div></div>
       <div data-picked-stages>${pickedStages(editor)}</div>
-      <p class="subtle">同一个关卡可以出现在多门课里。发布课程前，先公开其中所有关卡。</p>
+      <p class="subtle">同一个关卡可以出现在多门课里。课程设为公开时，其中的关卡会自动一起公开。</p>
       <div class="form-error" role="alert" hidden></div><div class="submit-row"><button class="btn primary">${item.id ? '保存一个版本' : '创建课程'}</button></div>
     </form>`
 }
@@ -482,7 +482,6 @@ export function stageEditor(stage, mode = 'stage') {
           <label class="required-toggle"><input type="checkbox" name="required" value="${value}" ${must ? 'checked' : ''} ${on ? '' : 'disabled'}> 必填</label></div>`
       }).join('')}</div>
       <p class="subtle">必填项必须先提交，学习者才能标记学会了。</p></fieldset>`}
-    ${mode === 'stage' || mode === 'course-draft-stage' ? `<label>可见性<select name="visibility">${visOptions(stage?.visibility)}</select></label>` : ''}
     ${lesson ? `<span data-lesson-save-status role="status">已保存</span>
       ${button('reload-course', '放弃草稿并加载最新版', 'btn', null, 'data-lesson-reload hidden')}` : ''}
     <div class="form-error" role="alert" hidden></div><div class="submit-row"><button class="btn primary">${lesson ? '完成' : stage?.id ? '保存关卡' : '创建关卡'}</button></div>

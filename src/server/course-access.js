@@ -52,6 +52,15 @@ export function expectRevision(value, current) {
   return value
 }
 
+// 公开课程等于把课程里的关卡一起公开：先解除关卡私有，再让课程可见性触发器通过。
+// 必须排在 UPDATE courses 之前执行，数据库触发器才不会中止整个批次。
+export function publishStages(db, ids) {
+  return statement(db, `
+    UPDATE stages SET visibility = 'public'
+    WHERE visibility = 'private' AND id IN (SELECT value FROM json_each(?))
+  `, JSON.stringify(ids))
+}
+
 // The CHECK constraint aborts the entire batch when its revision or permissions are stale.
 export function guardCourse(db, courseId, actor, revision, { ownerOnly = false, advance = true } = {}) {
   const permission = ownerOnly ? 'c.owner_id = ?1' : editableCourse('?1')

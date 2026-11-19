@@ -191,6 +191,49 @@ test('own levels stay reusable across own courses and cannot be borrowed by othe
   assert.deepEqual(await data('/api/stages', { cookie: bob }), [])
 })
 
+test('publishing a course publishes its levels instead of rejecting the save', async () => {
+  const [author, reader] = await Promise.all(['publishauthor', 'publishreader'].map(register))
+  const course = await data('/api/courses', { method: 'POST', cookie: author, json: {
+    title: '先写私有的课程', stageIds: ['draft-step'],
+    newStages: [{ clientId: 'draft-step', title: '草稿关卡', task: '先把这一关写出来' }],
+  } }, 201)
+  const stageId = course.stages[0].id
+  const stagePath = '/api/stages/' + stageId
+  assert.equal(course.visibility, 'private')
+  assert.equal(course.stages[0].visibility, 'private')
+  await data(stagePath, { cookie: reader }, 404)
+  const published = await data('/api/courses/' + course.id, { method: 'PUT', cookie: author, json: {
+    title: course.title, stageIds: [stageId], visibility: 'public', expectedRevision: 0,
+  } })
+  assert.equal(published.visibility, 'public')
+  assert.equal(published.stages[0].visibility, 'public')
+  assert.equal((await data(stagePath, { cookie: reader })).id, stageId)
+  assert.equal((await data('/api/courses/' + course.id, { cookie: reader })).visibility, 'public')
+  const expanded = await data('/api/courses/' + course.id + '/stages', { method: 'POST', cookie: author, json: {
+    title: '公开课里新增的关卡', task: '继续练习', expectedRevision: published.revision,
+  } }, 201)
+  assert.equal(expanded.course.stages.at(-1).visibility, 'public')
+  // 界面不再暴露关卡可见性：省略 visibility 保存时保持原值，不会把关卡误改回私有。
+  const renamed = await data(stagePath, { method: 'PUT', cookie: author, json: {
+    title: '改过名的草稿关卡', task: '先把这一关写出来',
+  } })
+  assert.equal(renamed.visibility, 'public')
+  // 课程公开后关卡不能再单独变私有，否则公开课程会引用到私有内容。
+  await data(stagePath, { method: 'PUT', cookie: author, json: {
+    title: '草稿关卡', task: '先把这一关写出来', visibility: 'private',
+  } }, 409)
+  // 开放协作等于公开课程，同样把关卡一起公开。
+  const draft = await data('/api/courses', { method: 'POST', cookie: author, json: {
+    title: '协作草稿', stageIds: ['draft-only'],
+    newStages: [{ clientId: 'draft-only', title: '协作里的私有关卡', task: '先写草稿' }],
+  } }, 201)
+  const opened = await data('/api/courses/' + draft.id + '/sharing', { method: 'PUT', cookie: author, json: {
+    mode: 'public', editorIds: [], expectedRevision: 0,
+  } })
+  assert.equal(opened.visibility, 'public')
+  assert.equal(opened.stages[0].visibility, 'public')
+})
+
 test('screenshots and replacement files stay private and are counted once', async () => {
   const user = await register('uploads')
   const path = '/api/stages/image-finish/upload/'
@@ -516,7 +559,6 @@ test('invited editors can collaborate on private courses and restore a complete 
   const sharing = (cookie, json, status) => data(path + '/sharing', { method: 'PUT', cookie, json }, status)
   const history = cookie => data(path + '/versions', { cookie })
   await data(path, { cookie: editor }, 404)
-  await sharing(author, { mode: 'public', editorIds: [], expectedRevision: 0 }, 409)
   const [match] = await data(path + '/sharing/users?q=courseeditor', { cookie: author })
   assert.deepEqual(Object.keys(match).sort(), ['id', 'name', 'username'])
   const shared = await sharing(author, { mode: 'shared', editorIds: [match.id], expectedRevision: 0 })

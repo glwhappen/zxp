@@ -10,7 +10,7 @@ import { wishBoard, wishCoursePicker, wishCourses, wishDiscussion, wishForm, wis
 import { askMarker, hasSubmissionMarker, submissionKinds, submissionMarker, submissionSpecs, widgetMarker } from './tutorial.js'
 import {
   button, card, categories, courseEditor, coursePage, coursePath, esc, hero, key, lessonWidget, link, note, notesPanel, outline,
-  pickedStages, prerequisiteEditor, progress, stageEditor, stagePage, stagePath, stageStats, submission, visibility,
+  pickedStages, prerequisiteEditor, progress, stageEditor, stagePage, stagePath, stageStats, submission,
 } from './views.js'
 
 const main = document.querySelector('#main')
@@ -273,7 +273,7 @@ function stagesPage(stages) {
     <div class="stage-grid">${stages.map(stage => `<a class="library-stage" data-link href="${stagePath(stage.id)}">
       <span class="library-icon">${icon('layers', 22)}</span><span class="step-text"><strong>${esc(stage.title)}</strong>
       <small>${esc(stage.task)}</small>
-      <small>${stage.visibility === 'public' ? '公开' : '私有'} · ${stage.courseCount ? `被 ${stage.courseCount} 门课程引用` : '还没有课程引用'} · ${stage.learnedCount} 人学会</small></span>
+      <small>${stage.courseCount ? `被 ${stage.courseCount} 门课程引用` : '还没有课程引用'} · ${stage.learnedCount} 人学会</small></span>
       ${icon('arrow', 16)}</a>`).join('') || note('还没有关卡。到「我的创作」编辑课程，点「新建关卡」创建后就能在其他课程里引用。')}</div>`}
 
 function paintView({ profile, view }, path) {
@@ -806,7 +806,7 @@ function chooseStageDialog() {
   showDialog('引用已有的关卡', `<label>搜索关卡<input type="search" placeholder="输入名称或作者" data-stage-filter></label>
     <p class="subtle">只能引用你自己创建的关卡；同一个关卡在多门课程里共用学会状态和提交记录。</p>    <div class="stage-options">${entries.map(stage => `<button type="button" class="stage-option" data-action="attach-stage" data-id="${esc(stage.id)}">
       <span class="step-text"><strong>${esc(stage.title)}</strong><small>${esc(stage.author)}</small></span>
-      ${visibility(stage.visibility)}${icon('plus', 17)}</button>`).join('') || note('你还没有其他可以引用的关卡，先在课程里新建一个。')}</div>`, true)
+      ${icon('plus', 17)}</button>`).join('') || note('你还没有其他可以引用的关卡，先在课程里新建一个。')}</div>`, true)
 }
 
 function syncCourseProgress(course, stage, joinedCourseId) {
@@ -1263,8 +1263,7 @@ async function handleAction(control) {
           showDialog('为课程新建关卡', stageEditor(null, 'course-new-stage'), true)
         }
       } else if (editor) {
-        const visibility = main.querySelector('[data-form="course"]').elements.visibility.value
-        showDialog('为课程新建关卡', stageEditor({ visibility }, 'course-draft-stage'), true)
+        showDialog('为课程新建关卡', stageEditor(null, 'course-draft-stage'), true)
       }
       break
     }

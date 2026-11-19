@@ -5,7 +5,7 @@ import { choice, fail, field, requireUser, rows, statement } from './core.js'
 import { submissionSpecs, tutorialFields } from '../client/tutorial.js'
 import { listNotes } from './notes.js'
 import { ADMIN_LABELS, COURSE_LABELS, courseLabelKeys } from '../shared.js'
-import { commitCourse, courseAlias, editableCourse, expectEditor, expectRevision, guardCourse, publicCourse, readableCourse, sharedCourse, stageAlias } from './course-access.js'
+import { commitCourse, courseAlias, editableCourse, expectEditor, expectRevision, guardCourse, publicCourse, publishStages, readableCourse, sharedCourse, stageAlias } from './course-access.js'
 import { checkpoint } from './course-history.js'
 import { requireCourseAlias } from './course-aliases.js'
 import {
@@ -288,8 +288,9 @@ export async function saveCourse(db, user, data, courseId) {
   for (const draft of drafts) {
     const clientId = field(draft?.clientId, '新关卡标记', 100)
     if (!selection.includes(clientId) || newStages.has(clientId)) fail(400, '新关卡编排无效。')
+    // 课程公开时新关卡跟随课程公开，不再要求作者逐个把关卡改成公开。
     newStages.set(clientId, {
-      ...stageInput({ ...draft, visibility: draft.visibility ?? visibility }),
+      ...stageInput({ ...draft, visibility: visibility === 'public' ? 'public' : draft.visibility ?? visibility }),
       alias: stageAlias(draft.alias ?? null), id: crypto.randomUUID(),
     })
   }
@@ -303,9 +304,6 @@ export async function saveCourse(db, user, data, courseId) {
     if (owned.total !== added.length) fail(403, '只能引用自己创建的关卡。')
   }
   const ids = selection.map(id => newStages.get(id)?.id ?? id)
-  if (visibility === 'public' && [...newStages.values()].some(stage => stage.visibility === 'private')) {
-    fail(409, '发布课程前，请先公开选中的关卡，或移除私有的关卡。')
-  }
   // 依赖可以用 clientId 指代同批创建的新关卡，统一换成真实 ID 再校验。
   const clientIds = new Map([...newStages].map(([clientId, stage]) => [clientId, stage.id]))
   const remapped = {}
@@ -338,6 +336,8 @@ export async function saveCourse(db, user, data, courseId) {
     if (changed) {
       const structure = reordered || requirementsChanged || requiresChanged || labelsChanged
         || visibility !== current.visibility
+      // 公开课程就意味着课程里的关卡都公开，这里先放开关卡（新关卡插入时也按公开写入）。
+      if (visibility === 'public') queries.push(publishStages(db, ids))
       queries.push(...checkpoint(db, id, revision, actor, structure ? 'structure' : 'interval', { periodic: !structure }))
       if (reordered) queries.push(statement(db, `
         DELETE FROM course_stages WHERE course_id = ? AND stage_id NOT IN (SELECT value FROM json_each(?))
@@ -430,8 +430,11 @@ export function stageInput(data) {
 export async function saveStage(db, user, data, stageId) {
   const owner = requireUser(user)
   if (!stageId) fail(405, '请在课程编辑页创建关卡。')
-  await ownedStage(db, user, stageId)
-  const { title, task, tutorial, methods, required, visibility } = stageInput(data)
+  const stage = await ownedStage(db, user, stageId)
+  // 关卡的公开/私有不在编辑界面暴露：省略时保持原值，避免编辑内容时误把关卡改回私有。
+  const { title, task, tutorial, methods, required, visibility } = stageInput({
+    ...data, visibility: data.visibility ?? stage.visibility,
+  })
   const id = stageId
   const values = [title, task, tutorial, JSON.stringify(methods), JSON.stringify(required), visibility, id, owner]
   const write = statement(db, `UPDATE stages SET title = ?, task = ?, tutorial = ?, methods = ?, required = ?,

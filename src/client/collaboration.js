@@ -33,7 +33,7 @@ export function courseSharingForm(sharing) {
     <label>编辑权限<select name="mode">${shareModes.map(([mode, title]) =>
       `<option value="${mode}" ${sharing.mode === mode ? 'selected' : ''}>${title}</option>`).join('')}</select></label>
     <p class="subtle" data-public-sharing-note ${sharing.mode === 'public' ? '' : 'hidden'}>
-      开放协作会把课程设为公开，课程内须使用公开关卡。
+      开放协作会把课程设为公开，课程里的关卡也会一起公开。
     </p>
     <div class="collaborator-picker" data-collaborator-picker ${sharing.mode === 'shared' ? '' : 'hidden'}>
       <div class="inline-actions">
