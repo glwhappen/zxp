@@ -7,11 +7,11 @@ const MAX_NOTES = 200
 // 只做可见性检查，不依赖 learning.js，避免循环 import。
 async function ensureStage(db, user, stageId) {
   const viewer = user?.id ?? ''
-  // 关卡可读即可读写它的笔记：公开关卡、自己创建的关卡，或自己可读的课程里引用的关卡。
+  // 关卡可读即可读写它的笔记：自己创建的关卡，或自己可读的课程里引用的关卡。
   const stage = await statement(db, `
     SELECT s.id FROM stages s
     WHERE s.id = ?2 AND (
-      s.visibility = 'public' OR s.owner_id = ?1 OR EXISTS (
+      s.owner_id = ?1 OR EXISTS (
         SELECT 1 FROM course_stages cs JOIN courses c ON c.id = cs.course_id
         WHERE cs.stage_id = s.id AND ${readableCourse('?1')}
       )

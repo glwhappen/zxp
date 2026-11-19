@@ -22,7 +22,7 @@ const info = { name: 'zxp', title: '知行谱', version: '0.1.0' }
 const instructions = [
   '知行谱（ZXP）是课程学习平台：作者用「关卡」编排实战教程，学习者在教程步骤里提交答案、截图或文件。',
   '工具分三组：course_* 课程（列表/详情/创建/更新/加入/协作权限/历史版本与恢复）、stage_* 关卡与学习（读取关卡、提交答案或文件、标记学会）、wish_* 课程许愿池（发布、回复、给许愿推荐课程）。',
-  '新建课程默认私有，设为 public 才对外可见，其中的关卡会随之自动公开；课程改动会留历史版本，可用 course_restore 恢复。',
+  '只有课程有可见性，关卡跟随课程：新建课程默认私有，设为 public 才对外可见。课程改动会留历史版本，可用 course_restore 恢复。',
 ].join('\n')
 const capabilities = { tools: {} }
 const cacheHints = { ttlMs: 0, cacheScope: 'public' }
@@ -51,7 +51,6 @@ const stage = {
   tutorial: { ...string, description: 'Markdown 教程。开启的每种提交方式都必须在独立段落里占位，并写清要交什么：{{submit:answer|写下 3 个候选和理由}}（screenshot/file 同理），缺少标记或说明会保存失败；{{ask:问题}} 或 {{ask:问题|选项1,选项2}} 在步骤里放一个小提问。使用 prompt 语言的围栏代码块展示可一键复制的提示词，details 语言的围栏代码块展示默认收起的 Markdown 补充说明；语言名后可加标题。内容含围栏时，外层使用更多反引号。' },
   methods: array(enumeration(METHODS)),
   required: { ...array(enumeration(KINDS)), description: '必填的提交方式，必须是 methods 中已开启的项。必填未提交时无法标记学会。' },
-  visibility: { ...visibility, description: '关卡可见性，通常不需要传：课程公开时关卡随课程一起公开，省略则保持原值。' },
 }
 const id = (args, key) => field(args[key], key, 100)
 const tools = new Map()
@@ -94,7 +93,7 @@ tool('course_sharing_get', '读取课程的编辑权限和指定协作者。仅�
   ({ DB }, user, args) => courseSharing(DB, user, id(args, 'courseId')), true)
 tool('course_sharing_search', '按昵称、用户名或账号 ID 搜索协作者。仅课程作者可用。', { courseId: string, query: string },
   ['courseId', 'query'], ({ DB }, user, args) => searchCourseEditors(DB, user, id(args, 'courseId'), args.query), true)
-tool('course_sharing_set', '仅作者可设定编辑权限。public 会公开课程，其中的关卡也会一起公开。', {
+tool('course_sharing_set', '仅作者可设定编辑权限。public 会公开课程，课程里的关卡也随之可读。', {
   courseId: string, mode: enumeration(editModes), editorIds: array(string), expectedRevision,
 }, ['courseId', 'mode', 'editorIds', 'expectedRevision'], ({ DB }, user, args) => saveCourseSharing(DB, user, id(args, 'courseId'), args))
 tool('course_versions', '列出可访问的课程历史版本。使用 before 读取更早的版本。', { courseId: string, before: pageNumber },
@@ -121,7 +120,7 @@ tool('stage_list', '列出自己创建、可在自己其他课程复用的关卡
 tool('stage_get', '读取学习任务、Markdown 教程、聚合人数与自己的提交。指定 courseId 可读取该课程里的讲义。', {
   stageId: string, courseId: string,
 }, ['stageId'], ({ DB }, user, args) => studyStageDetail(DB, user, id(args, 'stageId'), args.courseId), true)
-tool('stage_update', '更新自己创建的关卡。先读取现有字段，再提交完整表单。visibility 不需要传，省略时保持关卡现有设置。', { stageId: string, ...stage },
+tool('stage_update', '更新自己创建的关卡。先读取现有字段，再提交完整表单。', { stageId: string, ...stage },
   ['stageId', 'title', 'task', 'tutorial', 'methods'],
   ({ DB }, user, args) => saveStage(DB, user, args, id(args, 'stageId')))
 tool('stage_mark_learned', '设置或撤销学会状态，同一个关卡在各课程中同步。', { stageId: string, learned: boolean, courseId: string },

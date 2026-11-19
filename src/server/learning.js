@@ -5,7 +5,7 @@ import { choice, fail, field, requireUser, rows, statement } from './core.js'
 import { submissionSpecs, tutorialFields } from '../client/tutorial.js'
 import { listNotes } from './notes.js'
 import { ADMIN_LABELS, COURSE_LABELS, courseLabelKeys } from '../shared.js'
-import { commitCourse, courseAlias, editableCourse, expectEditor, expectRevision, guardCourse, publicCourse, publishStages, readableCourse, sharedCourse, stageAlias } from './course-access.js'
+import { commitCourse, courseAlias, editableCourse, expectEditor, expectRevision, guardCourse, publicCourse, readableCourse, sharedCourse, stageAlias } from './course-access.js'
 import { checkpoint } from './course-history.js'
 import { requireCourseAlias } from './course-aliases.js'
 import {
@@ -63,7 +63,7 @@ export async function courseDetail(db, user, courseId) {
     statement(db, courseSelect + ` WHERE c.id = ?2 AND ${readableCourse('?1')}`, id, courseId),
     statement(db, `
       SELECT s.id, cs.alias, COALESCE(l.title, s.title) AS title, COALESCE(l.task, s.task) AS task,
-        s.visibility, COALESCE(l.methods, s.methods) AS methods, COALESCE(l.required, s.required) AS required,
+        COALESCE(l.methods, s.methods) AS methods, COALESCE(l.required, s.required) AS required,
         COALESCE(l.required_fields, '[]') AS required_fields, cs.requires,
         EXISTS(SELECT 1 FROM progress p WHERE p.stage_id = s.id AND p.user_id = ?1) AS marked,
         (SELECT json_group_array(kind) FROM submissions sub WHERE sub.stage_id = s.id AND sub.user_id = ?1) AS submitted,
@@ -90,7 +90,6 @@ export async function courseDetail(db, user, courseId) {
       alias: entry.alias,
       title: entry.title,
       task: entry.task,
-      visibility: entry.visibility,
       methods,
       required,
       missing,
@@ -116,7 +115,7 @@ export async function courseAtRevision(db, user, id, revision) {
 
 export function courseOverview(course) {
   if (!course.learningLocked) return course
-  return { ...course, stages: course.stages.map(({ id, alias, title, learned, visibility }) => ({ id, alias, title, learned, visibility })) }
+  return { ...course, stages: course.stages.map(({ id, alias, title, learned }) => ({ id, alias, title, learned })) }
 }
 
 // 课程只能引用自己创建的关卡，所以「可用」与「我的」两个范围一致。
@@ -124,7 +123,7 @@ export async function listStages(db, user, scope = 'owned') {
   const id = user?.id ?? ''
   choice(scope, ['available', 'owned'], '关卡范围')
   const list = await rows(statement(db, `
-    SELECT s.id, s.title, s.task, s.visibility, 1 AS owned, u.name AS author,
+    SELECT s.id, s.title, s.task, 1 AS owned, u.name AS author,
       (SELECT COUNT(*) FROM course_stages cs WHERE cs.stage_id = s.id) AS courseCount,
       (SELECT COUNT(*) FROM progress p WHERE p.stage_id = s.id) AS learnedCount
     FROM stages s JOIN users u ON u.id = s.owner_id
@@ -139,7 +138,7 @@ function stageQuery(db, user, stageId, courseId) {
     field(courseId, '课程 ID', 100)
     return statement(db, `
       SELECT s.id, cs.alias, COALESCE(l.title, s.title) AS title, COALESCE(l.task, s.task) AS task,
-        COALESCE(l.tutorial, s.tutorial) AS tutorial, s.visibility,
+        COALESCE(l.tutorial, s.tutorial) AS tutorial,
         COALESCE(l.methods, s.methods) AS methods, COALESCE(l.required, s.required) AS required,
         COALESCE(l.required_fields, '[]') AS required_fields, s.owner_id = ?1 AS owned,
         u.name AS author, l.stage_id IS NOT NULL AS customized
@@ -149,12 +148,16 @@ function stageQuery(db, user, stageId, courseId) {
       WHERE c.id = ?2 AND s.id = ?3 AND ${readableCourse('?1')}
     `, id, courseId, stageId)
   }
+  // 关卡没有单独的可见性：自己的关卡，或它所在的某门课程可读，就能打开。
   return statement(db, `
-    SELECT s.id, s.title, s.task, s.tutorial, s.visibility, s.methods, s.required,
-      s.owner_id = ? AS owned, u.name AS author
+    SELECT s.id, s.title, s.task, s.tutorial, s.methods, s.required,
+      s.owner_id = ?1 AS owned, u.name AS author
     FROM stages s JOIN users u ON u.id = s.owner_id
-    WHERE s.id = ? AND (s.visibility = 'public' OR s.owner_id = ?)
-  `, id, stageId, id)
+    WHERE s.id = ?2 AND (s.owner_id = ?1 OR EXISTS (
+      SELECT 1 FROM course_stages cs JOIN courses c ON c.id = cs.course_id
+      WHERE cs.stage_id = s.id AND ${readableCourse('?1')}
+    ))
+  `, id, stageId)
 }
 
 function stageData(stage) {
@@ -222,15 +225,6 @@ export async function ownedStage(db, user, stageId) {
   return stage
 }
 
-async function commit(db, queries, conflict) {
-  try {
-    await db.batch(queries)
-  } catch (error) {
-    if (/course_stage_visibility|course_visibility|stage_visibility/.test(error.message)) fail(409, conflict)
-    throw error
-  }
-}
-
 // 关卡级依赖：只能指向本课程中排在当前关卡之前的关卡，兼做顺序约束与防成环。
 function stageRequires(data, ids) {
   const value = data.requires ?? {}
@@ -288,9 +282,8 @@ export async function saveCourse(db, user, data, courseId) {
   for (const draft of drafts) {
     const clientId = field(draft?.clientId, '新关卡标记', 100)
     if (!selection.includes(clientId) || newStages.has(clientId)) fail(400, '新关卡编排无效。')
-    // 课程公开时新关卡跟随课程公开，不再要求作者逐个把关卡改成公开。
     newStages.set(clientId, {
-      ...stageInput({ ...draft, visibility: visibility === 'public' ? 'public' : draft.visibility ?? visibility }),
+      ...stageInput(draft),
       alias: stageAlias(draft.alias ?? null), id: crypto.randomUUID(),
     })
   }
@@ -336,8 +329,6 @@ export async function saveCourse(db, user, data, courseId) {
     if (changed) {
       const structure = reordered || requirementsChanged || requiresChanged || labelsChanged
         || visibility !== current.visibility
-      // 公开课程就意味着课程里的关卡都公开，这里先放开关卡（新关卡插入时也按公开写入）。
-      if (visibility === 'public') queries.push(publishStages(db, ids))
       queries.push(...checkpoint(db, id, revision, actor, structure ? 'structure' : 'interval', { periodic: !structure }))
       if (reordered) queries.push(statement(db, `
         DELETE FROM course_stages WHERE course_id = ? AND stage_id NOT IN (SELECT value FROM json_each(?))
@@ -359,10 +350,10 @@ export async function saveCourse(db, user, data, courseId) {
   if (requirementsChanged) queries.push(insertPrerequisites(db, id, JSON.stringify(prerequisites)))
   for (const stage of newStages.values()) {
     queries.push(statement(db, `
-      INSERT INTO stages (id, owner_id, title, task, tutorial, methods, required, visibility)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO stages (id, owner_id, title, task, tutorial, methods, required)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `, stage.id, actor, stage.title, stage.task, stage.tutorial, JSON.stringify(stage.methods),
-      JSON.stringify(stage.required), stage.visibility))
+      JSON.stringify(stage.required)))
   }
   if (!current || reordered) {
     queries.push(statement(db, `
@@ -423,23 +414,19 @@ export function stageInput(data) {
   if (required.some(kind => !selected.includes(kind))) fail(400, '必填项需要同时开启对应的提交方式。')
   const mustSubmit = KINDS.filter(kind => required.includes(kind))
   assertSubmissionMarkers(tutorial, selected)
-  const visibility = choice(data.visibility ?? 'private', VISIBILITY, '关卡可见性')
-  return { title, task, tutorial, methods: selected, required: mustSubmit, visibility }
+  return { title, task, tutorial, methods: selected, required: mustSubmit }
 }
 
 export async function saveStage(db, user, data, stageId) {
   const owner = requireUser(user)
   if (!stageId) fail(405, '请在课程编辑页创建关卡。')
-  const stage = await ownedStage(db, user, stageId)
-  // 关卡的公开/私有不在编辑界面暴露：省略时保持原值，避免编辑内容时误把关卡改回私有。
-  const { title, task, tutorial, methods, required, visibility } = stageInput({
-    ...data, visibility: data.visibility ?? stage.visibility,
-  })
+  await ownedStage(db, user, stageId)
+  const { title, task, tutorial, methods, required } = stageInput(data)
   const id = stageId
-  const values = [title, task, tutorial, JSON.stringify(methods), JSON.stringify(required), visibility, id, owner]
+  const values = [title, task, tutorial, JSON.stringify(methods), JSON.stringify(required), id, owner]
   const write = statement(db, `UPDATE stages SET title = ?, task = ?, tutorial = ?, methods = ?, required = ?,
-    visibility = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?`, ...values)
-  await commit(db, [write], '该关卡正在被公开课程或其他作者引用，请先解除相关引用。')
+    updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?`, ...values)
+  await db.batch([write])
   return stageDetail(db, user, id)
 }
 

@@ -161,10 +161,11 @@ test('own levels stay reusable across own courses and cannot be borrowed by othe
   assert.deepEqual((await data('/api/stages', { cookie: bob })).map(item => item.id), [])
   const path = '/api/stages/' + stage.id
   await data(path, { method: 'PUT', cookie: bob, json: {} }, 403)
+  // 关卡没有单独的可见性：即便带上 visibility，也不会影响它在公开课程里的可读性。
   await data(path, { method: 'PUT', cookie: alice, json: {
     ...stage, tutorial: '## 练习\n\n{{submit:answer|写下你的答案}}\n\n{{submit:screenshot|上传一张截图}}\n\n{{submit:file|上传你的文件}}',
     visibility: 'private',
-  } }, 409)
+  } })
   for (const answer of ['第一版', '第二版']) {
     const result = await data(path + '/answer', { method: 'PUT', cookie: bob, json: { answer, courseId: first.id } })
     assert.equal(result.stats.answer, 1)
@@ -191,7 +192,7 @@ test('own levels stay reusable across own courses and cannot be borrowed by othe
   assert.deepEqual(await data('/api/stages', { cookie: bob }), [])
 })
 
-test('publishing a course publishes its levels instead of rejecting the save', async () => {
+test('publishing a course opens its levels without any per-level visibility', async () => {
   const [author, reader] = await Promise.all(['publishauthor', 'publishreader'].map(register))
   const course = await data('/api/courses', { method: 'POST', cookie: author, json: {
     title: '先写私有的课程', stageIds: ['draft-step'],
@@ -200,38 +201,46 @@ test('publishing a course publishes its levels instead of rejecting the save', a
   const stageId = course.stages[0].id
   const stagePath = '/api/stages/' + stageId
   assert.equal(course.visibility, 'private')
-  assert.equal(course.stages[0].visibility, 'private')
+  assert.equal(course.stages[0].visibility, undefined)
   await data(stagePath, { cookie: reader }, 404)
   const published = await data('/api/courses/' + course.id, { method: 'PUT', cookie: author, json: {
     title: course.title, stageIds: [stageId], visibility: 'public', expectedRevision: 0,
   } })
   assert.equal(published.visibility, 'public')
-  assert.equal(published.stages[0].visibility, 'public')
+  // 关卡没有自己的可见性：课程公开后，关卡地址即可被读到。
   assert.equal((await data(stagePath, { cookie: reader })).id, stageId)
   assert.equal((await data('/api/courses/' + course.id, { cookie: reader })).visibility, 'public')
   const expanded = await data('/api/courses/' + course.id + '/stages', { method: 'POST', cookie: author, json: {
     title: '公开课里新增的关卡', task: '继续练习', expectedRevision: published.revision,
   } }, 201)
-  assert.equal(expanded.course.stages.at(-1).visibility, 'public')
-  // 界面不再暴露关卡可见性：省略 visibility 保存时保持原值，不会把关卡误改回私有。
+  const added = expanded.course.stages.at(-1)
+  assert.equal(added.visibility, undefined)
+  assert.equal((await data('/api/stages/' + added.id, { cookie: reader })).id, added.id)
+  // 关卡也不再接受「改成私有」这种请求，带上 visibility 也照常保存。
   const renamed = await data(stagePath, { method: 'PUT', cookie: author, json: {
-    title: '改过名的草稿关卡', task: '先把这一关写出来',
+    title: '改过名的草稿关卡', task: '先把这一关写出来', visibility: 'private',
   } })
-  assert.equal(renamed.visibility, 'public')
-  // 课程公开后关卡不能再单独变私有，否则公开课程会引用到私有内容。
-  await data(stagePath, { method: 'PUT', cookie: author, json: {
-    title: '草稿关卡', task: '先把这一关写出来', visibility: 'private',
-  } }, 409)
-  // 开放协作等于公开课程，同样把关卡一起公开。
+  assert.equal(renamed.title, '改过名的草稿关卡')
+  assert.equal(renamed.visibility, undefined)
+  assert.equal((await data(stagePath, { cookie: reader })).id, stageId)
+  // 课程改回私有时，关卡地址随之不可读。
+  const unpublished = await data('/api/courses/' + course.id, { method: 'PUT', cookie: author, json: {
+    title: course.title, stageIds: [stageId], visibility: 'private', expectedRevision: expanded.course.revision,
+  } })
+  assert.equal(unpublished.visibility, 'private')
+  await data(stagePath, { cookie: reader }, 404)
+  // 开放协作会把课程设为公开，课程里的关卡同样可以按地址读到。
   const draft = await data('/api/courses', { method: 'POST', cookie: author, json: {
     title: '协作草稿', stageIds: ['draft-only'],
-    newStages: [{ clientId: 'draft-only', title: '协作里的私有关卡', task: '先写草稿' }],
+    newStages: [{ clientId: 'draft-only', title: '协作里的关卡', task: '先写草稿' }],
   } }, 201)
+  const draftStage = draft.stages[0].id
+  await data('/api/stages/' + draftStage, { cookie: reader }, 404)
   const opened = await data('/api/courses/' + draft.id + '/sharing', { method: 'PUT', cookie: author, json: {
     mode: 'public', editorIds: [], expectedRevision: 0,
   } })
   assert.equal(opened.visibility, 'public')
-  assert.equal(opened.stages[0].visibility, 'public')
+  assert.equal((await data('/api/stages/' + draftStage, { cookie: reader })).id, draftStage)
 })
 
 test('screenshots and replacement files stay private and are counted once', async () => {
@@ -567,7 +576,9 @@ test('invited editors can collaborate on private courses and restore a complete 
   assert.equal((await view('/edit', editor)).view.course.canEdit, true)
   assert.equal((await view('/stage/' + privateStage.id, editor)).view.stage.tutorial, '初始讲义\n\n{{submit:answer|写下你的答案}}')
   assert.equal((await view('/edit', reader)).view.status, 404)
-  await data(stagePath, { cookie: editor }, 404)
+  // 关卡没有单独的可见性：能读课程的人就能读课程里的关卡，读不到课程的人仍然读不到关卡。
+  assert.equal((await data(stagePath, { cookie: editor })).tutorial, '初始讲义\n\n{{submit:answer|写下你的答案}}')
+  await data(stagePath, { cookie: reader }, 404)
   await data(scoped, { cookie: reader }, 404)
   await data(path + '/sharing', { cookie: editor }, 403)
   await update(editor, { title: initial.title, visibility: 'public', expectedRevision: shared.revision }, 403)

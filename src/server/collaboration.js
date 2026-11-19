@@ -1,5 +1,5 @@
 import { choice, fail, field, json, objectBody, requireUser, rows, statement } from './core.js'
-import { commitCourse, editableCourse, expectEditor, expectRevision, guardCourse, publishStages, sharedCourse, stageAlias } from './course-access.js'
+import { commitCourse, editableCourse, expectEditor, expectRevision, guardCourse, sharedCourse, stageAlias } from './course-access.js'
 import { checkpoint } from './course-history.js'
 import {
   assertSubmissionMarkers, courseAtRevision, courseDetail, readableStage, stageDetail, stageInput,
@@ -48,14 +48,8 @@ export async function saveCourseSharing(db, user, id, input) {
     SELECT COUNT(*) AS total FROM users WHERE id <> 'workshop-examples' AND id IN (SELECT value FROM json_each(?))
   `, rawIds).first()
   if (found.total !== ids.length) fail(404, '所选协作者中有账号不存在。')
-  // 开放协作会把课程设为公开，公开课程里的关卡也要一起公开。
-  const publishing = mode === 'public' && course.visibility !== 'public'
-  const stageIds = publishing
-    ? (await rows(statement(db, 'SELECT stage_id FROM course_stages WHERE course_id = ?', id))).map(row => row.stage_id)
-    : []
   await commitCourse(db, [
     guardCourse(db, id, user.id, revision, { ownerOnly: true }),
-    ...(publishing ? [publishStages(db, stageIds)] : []),
     statement(db, `
       UPDATE courses SET edit_mode = ?1, visibility = CASE WHEN ?1 = 'public' THEN 'public' ELSE visibility END
       WHERE id = ?2
@@ -68,11 +62,9 @@ export async function saveCourseSharing(db, user, id, input) {
   return courseAtRevision(db, user, id, revision + 1)
 }
 
-// A public editor can revisit versions created during public collaboration. A historical
-// reference that has since become private is visible only to the owner or invited editors.
-const versionAccess = `(c.owner_id = ?1 OR ${sharedCourse('?1')} OR (v.public_history = 1 AND NOT EXISTS (
-  SELECT 1 FROM course_version_stages vs JOIN stages s ON s.id = vs.stage_id
-  WHERE vs.version_id = v.id AND s.visibility = 'private')))`
+// A public editor can revisit versions created during public collaboration. History created
+// before the course went public stays with the owner and invited editors.
+const versionAccess = `(c.owner_id = ?1 OR ${sharedCourse('?1')} OR v.public_history = 1)`
 
 export async function courseVersions(db, user, id, before = null) {
   const course = await editingCourse(db, user, id)
@@ -144,7 +136,6 @@ export async function saveCourseLesson(db, user, id, stageId, input) {
   const tutorial = field(input.tutorial ?? '', '教程', 35_000, false)
   const settings = stageInput({
     title, task, tutorial, methods: input.methods ?? stage.methods, required: input.required ?? stage.required,
-    visibility: stage.visibility,
   })
   const requiredFields = input.requiredFields ?? stage.requiredFields
   const known = new Set(tutorialFields(tutorial).map(item => item.key ?? item.name))
@@ -185,14 +176,14 @@ export async function addCourseStage(db, user, id, input) {
   const revision = expectRevision(input.expectedRevision, course.revision)
   if (course.stages.length >= 50) fail(400, '每门课最多可添加 50 个关卡。')
   const stageId = crypto.randomUUID()
-  const stage = stageInput({ ...input, visibility: course.visibility })
+  const stage = stageInput(input)
   const alias = stageAlias(input.alias ?? null)
   await commitCourse(db, [
     guardCourse(db, id, user.id, revision),
     ...checkpoint(db, id, revision, user.id, 'structure'),
     statement(db, `
-      INSERT INTO stages (id, owner_id, title, task, tutorial, methods, required, visibility)
-      SELECT ?, owner_id, ?, ?, ?, ?, ?, visibility FROM courses WHERE id = ?
+      INSERT INTO stages (id, owner_id, title, task, tutorial, methods, required)
+      SELECT ?, owner_id, ?, ?, ?, ?, ? FROM courses WHERE id = ?
     `, stageId, stage.title, stage.task, stage.tutorial, JSON.stringify(stage.methods),
       JSON.stringify(stage.required), id),
     statement(db, 'INSERT INTO course_stages (course_id, stage_id, position, alias) VALUES (?, ?, ?, ?)', id, stageId, course.stages.length, alias),

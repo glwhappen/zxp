@@ -86,8 +86,8 @@ export async function seedExamples(db) {
   const queries = [statement(db, 'INSERT OR IGNORE INTO users (id, name) VALUES (?, ?)', AUTHOR, AUTHOR_NAME)]
   for (const [id, title, task, tutorial, methods, required] of stages) {
     queries.push(statement(db, `
-      INSERT OR IGNORE INTO stages (id, owner_id, title, task, tutorial, methods, required, visibility)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'public')
+      INSERT OR IGNORE INTO stages (id, owner_id, title, task, tutorial, methods, required)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `, id, AUTHOR, title, task, withSubmissions(tutorial, methods, task), JSON.stringify(methods), JSON.stringify(required)))
   }
   for (const [id, title, description, category, theme, stageIds, requires] of courses) {
