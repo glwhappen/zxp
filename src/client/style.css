@@ -623,6 +623,10 @@ legend { font-size: 13px; font-weight: 670; color: #473a58; }
   .outline-card, .lesson-panel, .lesson-header, .form-panel { padding: 15px; }
   .editor-heading { align-items: flex-start; flex-direction: column; }
 }
+
+@media (max-width: 360px) {
+  .intro-main h1 { line-break: anywhere; }
+}
 @media (max-width: 560px) {
   .catalog-grid { grid-template-columns: 1fr; }
   .hero { min-height: 0; }
