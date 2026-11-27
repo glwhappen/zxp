@@ -14,7 +14,7 @@ import { wishBoard, wishCoursePicker, wishCourses, wishDiscussion, wishForm, wis
 import { askMarker, hasSubmissionMarker, submissionKinds, submissionMarker, submissionSpecs, widgetMarker } from './tutorial.js'
 import {
   button, card, categories, courseEditor, coursePage, coursePath, esc, hero, key, lessonNavigation, lessonWidget, link, note, notesPanel, outline,
-  pickedStages, prerequisiteEditor, progress, resumeControls, stageEditor, stagePage, stagePath, stageStats, submission,
+  pickedStages, prerequisiteEditor, progress, resumeControls, stageEditor, stagePage, stagePath, stageStats, submission, submissionTimeline,
 } from './views.js'
 
 const main = document.querySelector('#main')
@@ -45,7 +45,7 @@ async function api(path, options = {}) {
   const res = await fetch('/api/' + path, {
     method: options.method ?? 'GET',
     body: options.file ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
-    headers: options.body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    headers: options.body === undefined ? options.headers : { 'Content-Type': 'application/json' },
   })
   const data = await res.json().catch(() => null)
   if (!res.ok || !data) {
@@ -859,7 +859,7 @@ function applyStage(stage, kind, context) {
   views.update(view => {
     if (view.stage?.id === stage.id) view.stage = { ...view.stage,
       learned: stage.learned, submissions: stage.submissions, stats: stage.stats,
-      missing: stage.missing, missingFields: stage.missingFields, answers: stage.answers, fieldStats: stage.fieldStats }
+      missing: stage.missing, missingFields: stage.missingFields, answers: stage.answers, fieldStats: stage.fieldStats, timeline: stage.timeline }
     syncCourseProgress(view.course, stage, joinedCourseId)
     syncStageRules(view.course, stage)
   })
@@ -878,6 +878,9 @@ function applyStage(stage, kind, context) {
     if (focused) slot.querySelector('button:not(:disabled)')?.focus({ preventScroll: true })
   }
   if (kind !== 'learned') renderLearned(stage)
+  if (['answer', 'file', 'screenshot'].includes(kind)) {
+    main.querySelector('[data-submission-timeline]').innerHTML = submissionTimeline(stage, context.course, Boolean(state.user))
+  }
   if (context.course) {
     const { course } = context
     syncCourseProgress(course, stage, joinedCourseId)
@@ -897,12 +900,14 @@ function renderLearned(stage) {
   }
 }
 
-async function uploadStageFile(context, kind, file) {
+async function uploadStageFile(context, kind, file, note = '') {
   if (context !== state.current || context.userId !== state.user?.id) throw new Error('页面或登录账号已切换，请重新提交。')
   if (!file?.size || file.size > 10 * 1024 * 1024) throw new Error('请选择一个不超过 10 MB 的非空文件。')
   const query = new URLSearchParams({ filename: file.name })
   if (context.course) query.set('courseId', context.course.id)
-  const saved = await api('stages/' + key(context.stage.id) + '/upload/' + kind + '?' + query, { method: 'PUT', file })
+  const saved = await api('stages/' + key(context.stage.id) + '/upload/' + kind + '?' + query, {
+    method: 'PUT', file, headers: note ? { 'X-Submission-Note': key(note) } : undefined,
+  })
   applyStage(saved, kind, context)
 }
 
@@ -1615,10 +1620,10 @@ async function handleForm(form) {
       const { stage, course } = context
       const base = 'stages/' + key(stage.id)
       if (form.dataset.form === 'answer') {
-        const saved = await api(base + '/answer', { method: 'PUT', body: { answer: body.answer, courseId: course?.id } })
+        const saved = await api(base + '/answer', { method: 'PUT', body: { answer: body.answer, courseId: course?.id, note: body.note } })
         applyStage(saved, 'answer', context)
       } else {
-        await uploadStageFile(context, form.dataset.kind, body.upload)
+        await uploadStageFile(context, form.dataset.kind, body.upload, body.note)
       }
       announce('提交已保存。')
       break

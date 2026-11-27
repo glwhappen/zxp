@@ -14,7 +14,7 @@ import {
   saveCourse, saveFieldAnswer, saveStage, studyStageDetail,
 } from './learning.js'
 import { createNote, deleteNote, listNotes, updateNote } from './notes.js'
-import { downloadFile, FILE_LIMIT, submitAnswer, submitFile } from './submissions.js'
+import { downloadFile, downloadHistoricalFile, FILE_LIMIT, submitAnswer, submitFile } from './submissions.js'
 import { handleMcp } from './mcp.js'
 import { adminApi } from './admin.js'
 import { getLoginSettings } from './login-config.js'
@@ -99,7 +99,7 @@ async function api(request, env, url) {
       requireUser(user)
       const data = await objectBody(request)
       const result = action === 'learned' ? await markLearned(db, user, id, data.learned, data.courseId)
-        : await submitAnswer(db, user, id, data.answer, data.courseId)
+        : await submitAnswer(db, user, id, data.answer, data.courseId, data.note)
       return json(result)
     }
     if (id && action === 'notes') {
@@ -121,13 +121,18 @@ async function api(request, env, url) {
       const data = await objectBody(request)
       return json(await saveFieldAnswer(db, user, id, data.field, data.value, data.courseId))
     }
+    if (id && action === 'submission-file' && extra && method === 'GET') {
+      return downloadHistoricalFile(env, user, id, extra, url.searchParams.get('courseId'))
+    }
     if (id && action === 'upload' && ['screenshot', 'file'].includes(extra)) {
       if (method === 'GET') return downloadFile(env, user, id, extra, url.searchParams.get('preview') === '1')
       if (method === 'PUT') {
         requireUser(user)
         const filename = url.searchParams.get('filename') ?? ''
+        let note
+        try { note = decodeURIComponent(request.headers.get('X-Submission-Note') ?? '') } catch { fail(400, '提交备注格式无效。') }
         return json(await submitFile(env, user, id, extra, filename,
-          await readBytes(request.body, FILE_LIMIT), url.searchParams.get('courseId')))
+          await readBytes(request.body, FILE_LIMIT), url.searchParams.get('courseId'), note))
       }
     }
   }

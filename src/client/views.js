@@ -181,7 +181,8 @@ export function submission(stage, kind, prompt = '') {
   if (kind === 'answer') {
     return `<form class="submission" data-form="answer">${title}
       <textarea name="answer" aria-label="文本答案" maxlength="20000" rows="4" placeholder="写下你的练习答案或学习记录…" required ${allowed ? '' : 'readonly'}>${esc(current?.answer)}</textarea>
-      ${allowed ? `<div class="submit-row"><button class="btn primary">${current ? '保存修改' : '提交答案'}</button></div>` : ''}
+      ${allowed ? `<label>提交备注（选填）<input name="note" maxlength="500" placeholder="例如，这次修正了哪一步"></label>
+        <div class="submit-row"><button class="btn primary">${current ? '保存修改' : '提交答案'}</button></div>` : ''}
     </form>`
   }
   return `<form class="submission" data-form="upload" data-kind="${kind}">${title}
@@ -189,7 +190,8 @@ export function submission(stage, kind, prompt = '') {
       ? `<a href="${esc(preview)}" data-image-preview data-preview-alt="${esc(current.filename)}" aria-label="放大预览已提交截图"><img src="${esc(preview)}" alt="已提交截图"></a>
         <a href="${esc(preview)}" data-image-preview data-preview-alt="${esc(current.filename)}">${esc(current.filename)}</a>`
       : `${icon('file', 18)}<a href="${uploaded}">${esc(current.filename)}</a>`}</div>` : ''}
-    ${allowed ? `<div class="upload-row"><label class="file-picker">${icon('upload', 18)}<span>选择${kind === 'screenshot' ? '截图' : '文件'}</span>
+    ${allowed ? `<label>提交备注（选填）<input name="note" maxlength="500" placeholder="例如，附件里包含什么"></label>
+      <div class="upload-row"><label class="file-picker">${icon('upload', 18)}<span>选择${kind === 'screenshot' ? '截图' : '文件'}</span>
       <input type="file" name="upload" ${kind === 'screenshot' ? 'accept="image/png,image/jpeg,image/webp,image/gif"' : ''} required></label>
       ${kind === 'screenshot' ? button('capture-screen', '截取屏幕', 'btn capture-screen', 'image') : ''}
       <span class="file-label subtle">最多 10 MB</span><button class="btn upload-submit">${current ? '替换上传' : '提交上传'}</button></div>` : ''}
@@ -386,6 +388,7 @@ export function stagePage(stage, course, entry, signedIn) {
         ${deliverablePanel(stage.deliverable)}
         ${tutorialPanel(stage, signedIn)}
         ${finishPanel(stage)}
+        <section class="lesson-panel" data-submission-timeline aria-label="学习记录">${submissionTimeline(stage, course, signedIn)}</section>
         ${course ? `<div data-lesson-navigation>${lessonNavigation(course, stage.id)}</div>` : ''}
       </article>`
   return `<p class="breadcrumb">${course ? link(coursePath(course), esc(course.title), 'back', 'left') : link('/stages', '我的关卡', 'back', 'left')}</p>
@@ -394,6 +397,27 @@ export function stagePage(stage, course, entry, signedIn) {
       ${course ? `<aside class="lesson-outline"><h2>本课关卡</h2><div data-outline>${progress(course)}${outline(course, stage.id)}</div></aside>` : ''}
       ${notesPanel(stage.notes ?? [], Boolean(stage.noteCanWrite))}
     </div>`
+}
+
+export function submissionTimeline(stage, course, signedIn) {
+  const heading = `<h2>${icon('layers', 20)} 学习记录</h2>`
+  const records = stage.timeline ?? []
+  if (!signedIn || !records.length) {
+    return heading + `<p class="subtle timeline-empty">${signedIn ? '还没有可以查看的提交。' : '登录后可以查看自己的提交记录。'}</p>`
+  }
+  const query = course ? '?courseId=' + key(course.id) : ''
+  return heading + `<p class="subtle timeline-empty">最近 ${records.length} 条提交，按提交顺序从新到旧显示。</p>
+    <ol class="submission-timeline">${records.map(entry => {
+      const time = entry.submitted_at.includes('T') ? entry.submitted_at : entry.submitted_at.replace(' ', 'T') + 'Z'
+      const date = new Date(time)
+      const label = Number.isFinite(date.valueOf()) ? date.toLocaleString('zh-CN', { hour12: false }) : entry.submitted_at
+      const content = entry.filename
+        ? `<a href="/api/stages/${key(stage.id)}/submission-file/${key(entry.id)}${query}">${esc(entry.filename)}</a>`
+        : `<details><summary>查看提交内容</summary><p>${esc(entry.answer)}</p></details>`
+      return `<li><div class="timeline-meta"><strong>${esc(entry.submitter)}</strong><span>${esc(LABELS[entry.kind])}</span>
+        <time datetime="${esc(time)}">${esc(label)}</time></div>${content}
+        ${entry.note ? `<p class="timeline-note">备注：${esc(entry.note)}</p>` : ''}</li>`
+    }).join('')}</ol>`
 }
 
 const options = (choices, selected) => choices.map(([value, name]) =>

@@ -198,6 +198,13 @@ progress::-webkit-progress-value { background: var(--accent); }
 .deliverable dt { color: var(--muted); font-size: 13px; }
 .deliverable dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .deliverable-editor { display: grid; min-width: 0; gap: 8px; }
+.timeline-empty { margin-top: 8px; }
+.submission-timeline { list-style: none; padding: 0; margin-top: 10px; display: grid; gap: 8px; }
+.submission-timeline li { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; overflow-wrap: anywhere; }
+.timeline-meta { display: flex; flex-wrap: wrap; gap: 3px 9px; font-size: 13px; color: var(--muted); }
+.timeline-meta strong { color: #292038; }
+.submission-timeline li > a, .submission-timeline summary { color: var(--accent-dark); }
+.submission-timeline details p, .timeline-note { white-space: pre-wrap; margin-top: 5px; font-size: 14px; }
 .lesson-nav { display: grid; gap: 10px; }
 .lesson-nav-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .lesson-nav-actions .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }

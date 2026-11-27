@@ -130,10 +130,10 @@ tool('stage_update', '更新自己创建的关卡。先读取现有字段，再�
   ({ DB }, user, args) => saveStage(DB, user, args, id(args, 'stageId')))
 tool('stage_mark_learned', '设置或撤销学会状态，同一个关卡在各课程中同步。', { stageId: string, learned: boolean, courseId: string },
   ['stageId', 'learned'], ({ DB }, user, args) => markLearned(DB, user, id(args, 'stageId'), args.learned, args.courseId))
-tool('stage_submit_answer', '保存或替换自己在这个关卡的文本答案。', { stageId: string, answer: string, courseId: string },
-  ['stageId', 'answer'], ({ DB }, user, args) => submitAnswer(DB, user, id(args, 'stageId'), args.answer, args.courseId))
+tool('stage_submit_answer', '保存或替换自己在这个关卡的文本答案。', { stageId: string, answer: string, courseId: string, note: string },
+  ['stageId', 'answer'], ({ DB }, user, args) => submitAnswer(DB, user, id(args, 'stageId'), args.answer, args.courseId, args.note))
 tool('stage_submit_file', '上传或替换这个关卡的截图或文件。内容用标准 Base64 编码，编码前最多 2 MiB。',
-  { stageId: string, kind: enumeration(['screenshot', 'file']), filename: string, base64: string, courseId: string },
+  { stageId: string, kind: enumeration(['screenshot', 'file']), filename: string, base64: string, courseId: string, note: string },
   ['stageId', 'kind', 'filename', 'base64'], (env, user, args) => {
     const kind = choice(args.kind, ['screenshot', 'file'], '提交类型')
     const value = field(args.base64, '文件内容', 2_796_204)
@@ -142,7 +142,7 @@ tool('stage_submit_file', '上传或替换这个关卡的截图或文件。内�
       throw new RequestError(400, 'Base64 文件内容无效。')
     }
     if (bytes.length > 2 * 1024 * 1024) throw new RequestError(413, 'MCP 文件上限为 2 MiB。')
-    return submitFile(env, user, id(args, 'stageId'), kind, args.filename, bytes, args.courseId)
+    return submitFile(env, user, id(args, 'stageId'), kind, args.filename, bytes, args.courseId, args.note)
   })
 
 const wishId = { wishId: string }

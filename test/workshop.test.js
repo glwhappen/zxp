@@ -274,16 +274,60 @@ test('screenshots and replacement files stay private and are counted once', asyn
   const preview = await request(path + 'screenshot?preview=1', { cookie: user })
   assert.equal(preview.headers.get('Content-Type'), 'image/png')
   assert.deepEqual(Buffer.from(await preview.arrayBuffer()), png)
+  let firstEvent
   for (const value of ['first', 'second']) {
-    const result = await data(path + 'file?filename=project.txt', { method: 'PUT', cookie: user, body: value })
+    const result = await data(path + 'file?filename=project.txt', { method: 'PUT', cookie: user, body: value,
+      headers: { 'X-Submission-Note': encodeURIComponent('第 ' + value + ' 份') } })
     assert.equal(result.stats.file, 1)
     assert.equal(result.stats.participants, 1)
+    assert.equal(result.timeline[0].note, '第 ' + value + ' 份')
+    firstEvent ??= result.timeline[0].id
   }
   const file = await request(path + 'file', { cookie: user })
   assert.match(file.headers.get('Content-Disposition'), /^attachment/)
   assert.equal(await file.text(), 'second')
-  await data(path + 'file', { cookie: await register('visitor') }, 404)
+  const visitor = await register('visitor')
+  await data(path + 'file', { cookie: visitor }, 404)
   await data(path + 'file', {}, 401)
+  const historyPath = '/api/stages/image-finish/submission-file/' + firstEvent
+  assert.equal(await (await request(historyPath, { cookie: user })).text(), 'first')
+  await data(historyPath, { cookie: visitor }, 404)
+  await data(historyPath, {}, 401)
+})
+
+test('提交时间线保留覆盖前文本，只向本人和原课程的指定编辑者展示', async () => {
+  const owner = await register('timelineowner')
+  const learner = await register('timelinelearner')
+  const visitor = await register('timelinevisitor')
+  const editor = await register('timelineeditor')
+  const course = await data('/api/courses', { method: 'POST', cookie: owner, json: {
+    title: '时间线练习', visibility: 'public', stageIds: ['draft'], newStages: [{
+      clientId: 'draft', title: '可追溯练习', task: '练习', methods: ['answer'], tutorial: '{{submit:answer|交练习记录}}',
+    }],
+  } }, 201)
+  const stagePath = '/api/stages/' + course.stages[0].id
+  const courseStagePath = stagePath + '?courseId=' + course.id
+  const editorPath = '/api/courses/' + course.id + '/sharing'
+  const [match] = await data(editorPath + '/users?q=timelineeditor', { cookie: owner })
+  await data(editorPath, { method: 'PUT', cookie: owner, json: {
+    mode: 'shared', editorIds: [match.id], expectedRevision: course.revision,
+  } })
+  for (const answer of ['第一次', '第二次']) {
+    await data(stagePath + '/answer', { method: 'PUT', cookie: learner, json: { courseId: course.id, answer, note: '备注 ' + answer } })
+  }
+  for (const cookie of [owner, learner, editor]) {
+    const result = await data(courseStagePath, { cookie })
+    assert.deepEqual(result.timeline.map(item => item.answer), ['第二次', '第一次'])
+    assert.equal(result.timeline[1].note, '备注 第一次')
+    assert.equal(result.timeline[1].submitter, 'timelinelearner')
+    assert.match(result.timeline[1].submitted_at, /T.*Z$/)
+    assert.ok(result.timeline[0].id > result.timeline[1].id)
+    assert.equal(result.timeline[0].object_key, undefined)
+  }
+  assert.deepEqual((await data(courseStagePath, { cookie: visitor })).timeline, [])
+  assert.deepEqual((await data(courseStagePath)).timeline, [])
+  assert.deepEqual((await data(stagePath, { cookie: owner })).timeline, [])
+  assert.deepEqual((await data(courseStagePath, { cookie: learner })).submissions.map(item => item.answer), ['第二次'])
 })
 
 test('MCP creates courses with a revocable user token', async () => {

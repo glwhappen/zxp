@@ -4,6 +4,7 @@ import {
 import { choice, fail, field, requireUser, rows, statement } from './core.js'
 import { submissionSpecs, tutorialFields } from '../client/tutorial.js'
 import { listNotes } from './notes.js'
+import { submissionTimeline } from './submission-history.js'
 import { ADMIN_LABELS, COURSE_LABELS, courseLabelKeys } from '../shared.js'
 import { commitCourse, courseAlias, editableCourse, expectEditor, expectRevision, guardCourse, publicCourse, readableCourse, sharedCourse, stageAlias } from './course-access.js'
 import { checkpoint } from './course-history.js'
@@ -204,12 +205,12 @@ export async function stageDetail(db, user, stageId, courseId) {
   const { myLearned, ...stats } = counts.results[0]
   const missing = missingRequired(stage.required, submissions.results.map(entry => entry.kind))
   const missingFields = missingRequired(stage.requiredFields, answers.results.filter(entry => entry.value.trim()).map(entry => entry.field))
-  const notes = await listNotes(db, user, stageId)
+  const [notes, timeline] = await Promise.all([listNotes(db, user, stageId), submissionTimeline(db, user, stageId, courseId)])
   const fields = new Set(tutorialFields(stage.tutorial).map(item => item.key ?? item.name))
   const fieldStats = fieldCounts.results.filter(item => fields.has(item.field))
   return { ...stage, learned: Boolean(myLearned) && !missing.length && !missingFields.length, stats,
     submissions: submissions.results, answers: answers.results, fieldStats, missing, missingFields,
-    notes: notes.notes, noteCanWrite: notes.canWrite }
+    notes: notes.notes, noteCanWrite: notes.canWrite, timeline }
 }
 
 export async function studyStageDetail(db, user, stageId, courseId) {
