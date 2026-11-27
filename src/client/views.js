@@ -252,7 +252,19 @@ export function markdownBlock(html) {
   const tables = safe.replace(/<table>/g, '<div class="table-wrap"><table>').replace(/<\/table>/g, '</table></div>')
   const copyable = tables.replace(/<pre>([\s\S]*?)<\/pre>/g, (_, code) =>
     `<div class="code-sample" data-copy-source><div class="code-sample-head"><span>可复制内容</span>${button('copy-snippet', '复制', 'text-btn', 'copy', 'data-copy-label="复制" aria-live="polite"')}</div><pre tabindex="0">${code}</pre></div>`)
-  return `<div class="markdown">${copyable}</div>`
+  if (!copyable.includes('src="/api/uploads/')) return `<div class="markdown">${copyable}</div>`
+  const template = document.createElement('template')
+  template.innerHTML = copyable
+  for (const image of template.content.querySelectorAll('p > img[src^="/api/uploads/"]')) {
+    const paragraph = image.parentElement
+    if (paragraph.children.length !== 1 || paragraph.textContent.trim() || !image.alt.trim()) continue
+    const figure = document.createElement('figure')
+    const caption = document.createElement('figcaption')
+    caption.textContent = image.alt
+    paragraph.replaceWith(figure)
+    figure.append(image, caption)
+  }
+  return `<div class="markdown">${template.innerHTML}</div>`
 }
 
 export function lessonWidget(widget, depth = 0) {
@@ -580,6 +592,13 @@ export function stageEditor(stage, mode = 'stage') {
       <label>验收方式<textarea name="deliverableAcceptance" maxlength="3000" rows="3" placeholder="写下检查步骤、可运行的命令或期望结果">${esc(stage?.deliverable?.acceptance)}</textarea></label>
       <p class="subtle">填写名称和验收方式后，学习者就能在关卡看到交付要求。清空两项可移除。</p></fieldset>`}
     <label><span class="field-label">教程 <span class="subtle">支持 Markdown</span></span><textarea name="tutorial" rows="6" maxlength="35000" placeholder="练习步骤、示例和参考链接">${esc(stage?.tutorial)}</textarea></label>
+    ${stage?.id && (mode === 'stage' || lesson) ? `<fieldset class="deliverable-editor">
+      <legend>插入图片</legend>
+      <label>本地图片（最多 5 MB）<input type="file" data-lesson-image accept="image/png,image/jpeg,image/gif,image/webp"></label>
+      <label>图注<input data-lesson-caption maxlength="300" placeholder="说明这张图里需要注意什么"></label>
+      ${button('insert-lesson-image', '上传并插入图片', 'btn', 'image')}
+      <p class="subtle" data-lesson-image-status role="status">将光标放在插图位置，再选择文件上传。</p></fieldset>`
+      : '<p class="subtle">保存关卡后重新打开编辑，即可上传教程图片。</p>'}
     <div class="placement-tools">
       <fieldset class="deliverable-editor">
         <legend>在光标处插入交付物</legend>

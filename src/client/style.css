@@ -223,6 +223,8 @@ form .deliverable-input label { display: flex; align-items: center; }
 .lesson-nav-actions .primary { margin-left: auto; }
 .markdown { margin-top: 16px; line-height: 1.85; font-size: 16px; color: #4d425b; overflow-wrap: anywhere; }
 .markdown p { line-height: inherit; }
+.markdown figure { margin-inline: 0; }
+.markdown figcaption { color: var(--muted); font-size: 13px; margin-top: 4px; }
 .markdown > * + * { margin-top: 16px; }
 .markdown h1, .markdown h2, .markdown h3, .markdown h4 { line-height: 1.5; color: #292038; display: block; }
 .markdown h1, .markdown h2 { font-size: 1.3em; }

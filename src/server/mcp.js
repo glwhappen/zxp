@@ -16,6 +16,7 @@ import {
 import { prerequisiteModes, requireStageLearning } from './prerequisites.js'
 import { inlineDeliverables, submissionSpecs, tutorialFields } from '../client/tutorial.js'
 import { submissionTimeline } from './submission-history.js'
+import { cleanTutorialImages } from './tutorial-images.js'
 import { checkCourseAlias } from './course-aliases.js'
 
 const version = '2026-07-28'
@@ -92,7 +93,12 @@ tool('course_update', '更新可编辑课程。先读取完整字段和 revision
   courseId: string, ...course, expectedRevision, checkpoint: boolean,
 },
   ['courseId', 'title', 'description', 'category', 'theme', 'visibility', 'stageIds'],
-  ({ DB }, user, args) => saveCourse(DB, user, args, id(args, 'courseId')))
+  async (env, user, args) => {
+    const courseId = id(args, 'courseId')
+    const course = await saveCourse(env.DB, user, args, courseId)
+    await cleanTutorialImages(env, courseId)
+    return course
+  })
 tool('course_join', '将课程加入我的学习。', { courseId: string }, ['courseId'],
   ({ DB }, user, args) => joinCourse(DB, user, id(args, 'courseId')))
 tool('course_sharing_get', '读取课程的编辑权限和指定协作者。仅作者可用。', { courseId: string }, ['courseId'],
@@ -109,7 +115,12 @@ tool('course_version_get', '预览指定历史版本的课程资料和关卡编�
 tool('course_restore', '将课程资料、关卡编排和讲义恢复到历史版本。恢复前会留档。', {
   courseId: string, versionId: string, expectedRevision,
 }, ['courseId', 'versionId', 'expectedRevision'],
-({ DB }, user, args) => restoreCourseVersion(DB, user, id(args, 'courseId'), id(args, 'versionId'), args))
+async (env, user, args) => {
+  const courseId = id(args, 'courseId')
+  const course = await restoreCourseVersion(env.DB, user, courseId, id(args, 'versionId'), args)
+  await cleanTutorialImages(env, courseId)
+  return course
+})
 tool('course_lesson_update', '更新本课程里的关卡名称、任务和讲义。', {
   courseId: string, stageId: string, title: string, task: string, tutorial: stage.tutorial,
   alias: { ...string, description: '当前课程内唯一的步骤别名。留空清除，省略保留。' },

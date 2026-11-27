@@ -19,7 +19,7 @@ const LosslessCodeBlock = CodeBlock.extend({
 })
 
 // This module is loaded only when an author opens a text editor.
-export function mountMarkdownEditor(container, { markdown, references = '', canInsert = true, onChange, onInsert, onClose }) {
+export function mountMarkdownEditor(container, { markdown, references = '', canInsert = true, uploadImage, onChange, onInsert, onClose }) {
   container.innerHTML = `<div class="rich-editor">
     <div class="rich-toolbar" role="toolbar" aria-label="正文格式">
       <select data-rich-format aria-label="文字格式"><option value="paragraph">正文</option><option value="1">一级标题</option><option value="2">二级标题</option><option value="3">三级标题</option></select>
@@ -37,6 +37,7 @@ export function mountMarkdownEditor(container, { markdown, references = '', canI
     </div>
     <div class="rich-url-panel" hidden>
       <label><span data-rich-url-label>链接地址</span><input data-rich-url placeholder="https://…" inputmode="url" autocomplete="off"></label>
+      ${uploadImage ? '<label data-rich-file-label hidden>或选择本地图片（最多 5 MB）<input type="file" data-rich-file accept="image/png,image/jpeg,image/gif,image/webp"></label>' : ''}
       <label>显示文字或图片说明<input data-rich-caption maxlength="300"></label>
       <div class="inline-actions"><button type="button" class="btn" data-rich-command="apply-url">插入</button><button type="button" class="text-btn" data-rich-command="cancel-url">取消</button></div>
       <p class="form-error" role="alert" hidden>请填写有效的网页地址或站内路径。</p>
@@ -163,7 +164,7 @@ export function mountMarkdownEditor(container, { markdown, references = '', canI
     return [before, after]
   }
 
-  function click(event) {
+  async function click(event) {
     const insert = event.target.closest('[data-rich-insert]')
     if (insert) { flush(); onInsert(insert.dataset.richInsert, split()); return }
     const button = event.target.closest('[data-rich-command]')
@@ -176,6 +177,11 @@ export function mountMarkdownEditor(container, { markdown, references = '', canI
       urlKind = command
       urlPanel.hidden = false
       urlPanel.querySelector('.form-error').hidden = true
+      const fileLabel = urlPanel.querySelector('[data-rich-file-label]')
+      if (fileLabel) {
+        fileLabel.hidden = command !== 'image'
+        fileLabel.querySelector('input').value = ''
+      }
       container.querySelector('[data-rich-url-label]').textContent = command === 'image' ? '图片地址' : '链接地址'
       container.querySelector('[data-rich-url]').value = command === 'link' ? editor.getAttributes('link').href ?? '' : ''
       container.querySelector('[data-rich-caption]').value = ''
@@ -183,10 +189,31 @@ export function mountMarkdownEditor(container, { markdown, references = '', canI
       return
     }
     if (command === 'apply-url') {
-      const url = container.querySelector('[data-rich-url]').value.trim()
+      let url = container.querySelector('[data-rich-url]').value.trim()
       const caption = container.querySelector('[data-rich-caption]').value.trim()
+      const issue = urlPanel.querySelector('.form-error')
+      const file = urlKind === 'image' && urlPanel.querySelector('[data-rich-file]')?.files[0]
+      if (file) {
+        const { doc, selection } = editor.state
+        button.disabled = true
+        issue.hidden = false
+        issue.textContent = '正在上传图片…'
+        try {
+          url = await uploadImage(file)
+          if (disposed || urlPanel.hidden || urlKind !== 'image') return
+          if (!editor.state.doc.eq(doc)) throw new Error('上传时正文已修改，请把光标放回插图位置再试。')
+          editor.chain().focus().setTextSelection({ from: selection.from, to: selection.to }).setImage({ src: url, alt: caption }).run()
+          urlPanel.hidden = true
+        } catch (error) {
+          issue.textContent = error.message
+        } finally {
+          button.disabled = false
+        }
+        return
+      }
       if (!/^(https?:\/\/|\/(?!\/)|#|mailto:)/i.test(url) || (urlKind === 'image' && /^(#|mailto:)/i.test(url))) {
-        urlPanel.querySelector('.form-error').hidden = false
+        issue.textContent = '请填写有效的网页地址或站内路径。'
+        issue.hidden = false
         return
       }
       if (urlKind === 'image') editor.chain().focus().setImage({ src: url, alt: caption }).run()

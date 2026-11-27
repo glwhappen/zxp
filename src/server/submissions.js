@@ -26,13 +26,13 @@ export async function submitAnswer(db, user, stageId, answer, courseId, note = '
   return stageDetail(db, user, stageId, courseId)
 }
 
-function imageType(bytes) {
+export function imageType(bytes, label = '截图') {
   const matches = (offset, signature) => signature.every((byte, index) => bytes[offset + index] === byte)
   if (matches(0, [137, 80, 78, 71, 13, 10, 26, 10])) return 'image/png'
   if (matches(0, [255, 216, 255])) return 'image/jpeg'
   if (matches(0, [71, 73, 70, 56])) return 'image/gif'
   if (matches(0, [82, 73, 70, 70]) && matches(8, [87, 69, 66, 80])) return 'image/webp'
-  fail(400, '截图仅支持 PNG、JPEG、GIF 或 WebP 格式。')
+  fail(400, `${label}仅支持 PNG、JPEG、GIF 或 WebP 格式。`)
 }
 
 async function removeObject(bucket, key) {

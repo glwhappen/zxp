@@ -159,6 +159,42 @@ test('新库示例与正式探索目录分开，每个提交点后还有练习�
   }
 })
 
+test('教程图片遵循关卡可见性、校验大小格式，并清理移除关卡的孤儿', async () => {
+  const [owner, stranger] = await Promise.all(['tutorial-image-owner', 'tutorial-image-visitor'].map(register))
+  const course = await data('/api/courses', { method: 'POST', cookie: owner, json: {
+    title: '图片权限验证', stageIds: ['draft'], newStages: [{ clientId: 'draft', title: '关卡', task: '检查讲义图片' }],
+  } }, 201)
+  const stageId = course.stages[0].id
+  const upload = '/api/stages/' + stageId + '/tutorial-image?courseId=' + course.id
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jNv8AAAAASUVORK5CYII=', 'base64')
+  await data(upload, { method: 'POST', body: png }, 401)
+  await data(upload, { method: 'POST', cookie: stranger, body: png }, 404)
+  await data(upload, { method: 'POST', cookie: owner, body: '<svg></svg>' }, 400)
+  const tooLarge = await data(upload, { method: 'POST', cookie: owner, body: Buffer.alloc(5 * 1024 * 1024 + 1) }, 413)
+  assert.match(tooLarge.error, /5 MB/)
+  const { url } = await data(upload, { method: 'POST', cookie: owner, body: png }, 201)
+  assert.match(url, /^\/api\/uploads\/[a-f0-9-]+$/)
+  const image = await request(url, { cookie: owner })
+  assert.equal(image.headers.get('Content-Type'), 'image/png')
+  assert.equal(image.headers.get('X-Content-Type-Options'), 'nosniff')
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), png)
+  await data(url, { cookie: stranger }, 404)
+  const coursePath = '/api/courses/' + course.id
+  const courseInput = { title: course.title, description: course.description, category: course.category, theme: course.theme }
+  const published = await data(coursePath, { method: 'PUT', cookie: owner,
+    json: { ...courseInput, visibility: 'public', stageIds: [stageId], expectedRevision: course.revision } })
+  assert.equal((await request(url, { method: 'HEAD' })).status, 200)
+  const lesson = await data(coursePath + '/stages/' + stageId, { method: 'PUT', cookie: owner, json: {
+    title: '关卡', task: '检查讲义图片', tutorial: '步骤\n\n![最终界面](' + url + ')', expectedRevision: published.revision,
+  } })
+  const orphan = await data(upload, { method: 'POST', cookie: owner, body: png }, 201)
+  await data(coursePath, { method: 'PUT', cookie: owner,
+    json: { ...courseInput, visibility: 'public', stageIds: [], expectedRevision: lesson.course.revision } })
+  await data(orphan.url, { cookie: owner }, 404)
+  await data(url, {}, 404)
+  assert.equal((await request(url, { cookie: owner })).status, 200)
+})
+
 test('原课程作者和指定协作者能验收，退回阻止完成，重交保留反馈', async () => {
   const [owner, learner, editor] = await Promise.all(['review-author', 'review-learner', 'review-editor'].map(register))
   const item = { key: 'report', name: '报告', format: 'text', prompt: '贴报告', acceptance: '含结论', required: true }

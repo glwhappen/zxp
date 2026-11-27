@@ -26,6 +26,7 @@ import { wishApi } from './wishes.js'
 import { collaborationApi } from './collaboration.js'
 import { resolveCourseId, resolveCourseStageId } from './course-access.js'
 import { checkCourseAlias } from './course-aliases.js'
+import { cleanTutorialImages, readTutorialImage, uploadTutorialImage } from './tutorial-images.js'
 
 const scriptPath = `/assets/app.${CLIENT_DIGEST}.js`
 const stylePath = `/assets/style.${CSS_DIGEST}.css`
@@ -60,6 +61,7 @@ async function api(request, env, url) {
     if (action === 'callback') return finishOidc(request, env, settings)
   }
   const user = await identify(request, env, { settings })
+  if (resource === 'uploads' && id && !action && ['GET', 'HEAD'].includes(method)) return readTutorialImage(env, user, id, method === 'HEAD')
   if (resource === 'me' && !id && method === 'GET') return json(await profileFor(db, user, settings))
   if (resource === 'me' && id === 'learner' && !action && method === 'PUT') {
     requireUser(user)
@@ -80,7 +82,9 @@ async function api(request, env, url) {
     if (id) id = await resolveCourseId(db, id)
     if (id && ['sharing', 'versions', 'stages'].includes(action)) {
       const resource = action === 'stages' && extra ? await resolveCourseStageId(db, id, extra) : extra
-      return collaborationApi(request, db, user, url, id, action, resource)
+      const response = await collaborationApi(request, db, user, url, id, action, resource)
+      if (method === 'POST' && action === 'versions' && response.ok) await cleanTutorialImages(env, id)
+      return response
     }
     if (method === 'GET') {
       return json(id ? courseOverview(await courseDetail(db, user, id)) : await listCourses(db, user, url.searchParams.get('scope') ?? 'public'))
@@ -88,10 +92,15 @@ async function api(request, env, url) {
     if (method === 'POST' && id && action === 'join') return json(await joinCourse(db, user, id))
     if ((method === 'POST' && !id) || (method === 'PUT' && id && !action)) {
       requireUser(user)
-      return json(await saveCourse(db, user, await objectBody(request, id ? 150_000 : 2_900_000), id), id ? 200 : 201)
+      const saved = await saveCourse(db, user, await objectBody(request, id ? 150_000 : 2_900_000), id)
+      if (id) await cleanTutorialImages(env, id)
+      return json(saved, id ? 200 : 201)
     }
   }
   if (resource === 'stages') {
+    if (id && action === 'tutorial-image' && !extra && method === 'POST') {
+      return json(await uploadTutorialImage(request, env, user, id, url.searchParams.get('courseId')), 201)
+    }
     if (method === 'GET' && !action) {
       if (!id) return json(await listStages(db, user, url.searchParams.get('scope') ?? 'owned'))
       if (url.searchParams.get('manage') === '1') return json(await ownedStage(db, user, id))

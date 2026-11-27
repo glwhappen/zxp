@@ -194,6 +194,21 @@ function showMcp() {
     <div data-token-result></div>`)
 }
 
+async function uploadLessonImage(file, stageId, courseId) {
+  if (!file?.size) throw new Error('请选择非空图片。')
+  if (file.size > 5 * 1024 * 1024) throw new Error('单张教程图片不能超过 5 MB。')
+  if (file.type && !['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.type)) {
+    throw new Error('教程图片仅支持 PNG、JPEG、GIF 或 WebP 格式。')
+  }
+  const query = courseId ? '?courseId=' + key(courseId) : ''
+  try {
+    return (await api('stages/' + key(stageId) + '/tutorial-image' + query, { method: 'POST', file })).url
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    throw new Error('图片上传失败，请检查网络后重试。')
+  }
+}
+
 function activeNav() {
   if (state.path.startsWith('/wishes/')) return '/wishes'
   return state.path === '/' || /^\/course\/[^/]+(?:\/stage\/[^/]+)?$/.test(state.path)
@@ -733,6 +748,7 @@ async function openQuickText(control) {
     const rich = mountMarkdownEditor(mount, {
       markdown: block.type === 'details' ? block.content : block.raw,
       references: lessonReferences(editor), canInsert: block.type !== 'details',
+      uploadImage: file => uploadLessonImage(file, editor.stageId, editor.course.id),
       onChange(raw) {
         if (state.quick !== editor || state.user?.id !== editor.userId || !mount.isConnected) return
         updateBlock(block, { dataset: { quickProperty: block.type === 'details' ? 'content' : 'text' }, value: raw })
@@ -1344,6 +1360,34 @@ async function handleAction(control) {
         showDialog('编辑关卡', stageEditor(stage, draft ? 'course-draft-stage' : 'stage'), true)
       }
       break
+    case 'insert-lesson-image': {
+      const form = control.form
+      const tutorial = form.elements.tutorial
+      const status = form.querySelector('[data-lesson-image-status]')
+      const image = form.querySelector('[data-lesson-image]')
+      const caption = form.querySelector('[data-lesson-caption]').value.trim().replace(/[\\[\]]/g, '\\$&')
+      const before = tutorial.value
+      const position = tutorial.selectionEnd
+      if (before.length + caption.length + 64 > tutorial.maxLength) {
+        status.textContent = '教程已接近长度上限，请缩短后再插图。'
+        break
+      }
+      status.textContent = '正在上传图片…'
+      try {
+        const url = await uploadLessonImage(image.files[0], form.dataset.id,
+          form.dataset.form === 'course-lesson' ? state.editor?.course?.id : undefined)
+        if (!form.isConnected) break
+        if (tutorial.value !== before) throw new Error('上传时正文已修改，请把光标放回插图位置再试。')
+        tutorial.setRangeText('\n\n![' + caption + '](' + url + ')\n\n', position, position, 'end')
+        image.value = ''
+        status.textContent = '图片已插入教程，保存后学习者即可查看。'
+        tutorial.focus()
+        queueCourseDraft(form)
+      } catch (error) {
+        status.textContent = error.message
+      }
+      break
+    }
     case 'insert-deliverable': {
       const form = control.form
       const tutorial = form.elements.tutorial
