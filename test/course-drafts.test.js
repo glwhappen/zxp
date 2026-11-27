@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 import { inlineDeliverables, tutorialTokens } from '../src/client/tutorial.js'
 import { categories } from '../src/client/views.js'
+import { lessonQuality } from '../src/client/lesson-quality.js'
 
 test('课程草稿包含发布字段、连续关卡、有说明的真实提交点和素材出处', () => {
   const directory = new URL('../docs/course-drafts/', import.meta.url)
@@ -45,4 +46,50 @@ test('课程草稿包含发布字段、连续关卡、有说明的真实提交�
     }
   }
   assert.ok(agentCount >= 2)
+})
+
+test('三门重写的现有草稿逐关达到发布深度，提交点沿步骤分布', () => {
+  const directory = new URL('../docs/course-drafts/rewrites/', import.meta.url)
+  const rewritePlan = {
+    '01-ai-excel-workbook.md': 6,
+    '02-claude-feishu-pipeline.md': 7,
+    '03-oidc-website-login.md': 5,
+  }
+  const files = readdirSync(directory).filter(file => file.endsWith('.md'))
+  assert.ok(files.includes('01-ai-excel-workbook.md'))
+  for (const file of files) {
+    const text = readFileSync(new URL(file, directory), 'utf8')
+    const header = /^---\n([\s\S]+?)\n---\n/.exec(text)?.[1]
+    assert.ok(header, file)
+    for (const field of ['title', 'summary', 'category', 'tags', 'level', 'audience', 'prerequisites']) {
+      assert.match(header, new RegExp('^' + field + ': .+', 'm'), file)
+    }
+    const category = /^category: "([^"]+)"$/m.exec(header)?.[1]
+    assert.ok(categories.includes(category), file)
+    const [main, sources] = text.split(/^## 素材出处\s*$/m)
+    assert.ok(sources?.trim(), file)
+    const stages = [...main.matchAll(/^## 关卡 (\d+) ｜ (.+)\n([\s\S]*?)(?=^## 关卡 |$(?![\s\S]))/gm)]
+    assert.equal(stages.length, rewritePlan[file], file)
+    for (const [index, [, number, , stage]] of stages.entries()) {
+      const label = `${file} 第 ${number} 关`
+      assert.equal(Number(number), index + 1, label)
+      assert.match(stage, /^- 一句话目标：.+\n- 前置：(?:无|第 \d+ 关)\n- 学会标准：.+\n\n### 教程\n/, label)
+      const tutorial = stage.split('### 教程\n')[1]
+      const quality = lessonQuality(tutorial)
+      assert.ok(quality.ready, `${label} 正文仅 ${quality.prose} 字或缺少交付物`)
+      assert.match(tutorial, /若|如果|遇到|失败|报错/, label)
+      const keys = new Set()
+      let count = 0
+      for (const token of tutorialTokens(tutorial)) {
+        if (token.deliverable) {
+          const item = token.deliverable
+          assert.ok(count >= 200 && count <= 400, `${label} 提交前有 ${count} 字正文`)
+          assert.ok(!keys.has(item.key) && !item.invalid && item.acceptance && item.prompt, label)
+          keys.add(item.key)
+          count = 0
+        } else if (token.type === 'paragraph') count += [...token.raw.replace(/\s/g, '')].length
+      }
+      assert.ok(keys.size >= 2 && count > 0 && count < 200, label)
+    }
+  }
 })
