@@ -349,7 +349,7 @@ function tutorialPanel(stage, signedIn, course) {
 
 // 「标记学会了」在教程末尾再放一次：learned 是每个关卡都有的方式，不依赖有没有作业提交。
 function finishPanel(stage) {
-  const hint = stage.required?.length || stage.requiredFields?.length
+  const hint = stage.required?.length || stage.requiredFields?.length || stage.inlineRequired?.length
     ? '完成必填提交后，点「学会了」记录进度。'
     : '点「学会了」记录进度，之后也可以回来撤销。'
   return `<section class="lesson-panel lesson-finish">

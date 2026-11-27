@@ -647,11 +647,12 @@ test('stage notes can be public discussions or private notes', async () => {
 
 test('submission methods must be placed in the tutorial', async () => {
   const owner = await register('markerowner')
-  await data('/api/courses', { method: 'POST', cookie: owner, json: {
+  const unplaced = await data('/api/courses', { method: 'POST', cookie: owner, json: {
     title: '缺占位', stageIds: ['bare'], newStages: [{
-      clientId: 'bare', title: '没有占位的关卡', task: '任务', tutorial: '教程里没有标记', methods: ['learned', 'answer'],
+      clientId: 'bare', title: '没有占位的关卡', task: '任务', tutorial: '教程里没有标记', methods: ['learned', 'answer', 'file'],
     }],
   } }, 400)
+  assert.match(unplaced.error, /有 2 个交付物没放进正文.*\{\{submit:answer\|.*\{\{submit:file\|/)
   const placed = await data('/api/courses', { method: 'POST', cookie: owner, json: {
     title: '有占位', stageIds: ['placed'], newStages: [{
       clientId: 'placed', title: '有关卡', task: '任务', tutorial: '## 练习\n\n{{submit:answer|写下你的答案}}', methods: ['learned', 'answer'],

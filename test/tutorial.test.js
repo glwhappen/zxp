@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { contentWidget, hasAskMarker, hasSubmissionMarker, layoutTutorial, submissionSpecs, tutorialTokens, widgetMarker } from '../src/client/tutorial.js'
 import { marked } from 'marked'
 
-test('submissions without markers stay at the end of the tutorial', () => {
+test('submissions without markers produce no tutorial slots', () => {
   const markdown = '## 获取密钥\n\n记录模型名称。\n\n## 配置客户端\n\n填写配置。\n\n## 验证连接\n\n检查模型的回复。'
   const { blocks, remaining } = layoutTutorial(markdown, ['answer', 'screenshot'])
   assert.deepEqual(remaining, ['answer', 'screenshot'])
@@ -57,7 +57,7 @@ test('ask markers render inline without producing submission slots', () => {
   assert(!blocks.some(block => block.kind))
 })
 
-test('a single submission kind stays at the end of the tutorial', () => {
+test('a single unplaced submission kind produces no tutorial slot', () => {
   const markdown = '## 第一步\n\n先想一想。\n\n## 第二步\n\n动手做。\n\n## 第三步\n\n复盘与交付。'
   const { blocks, remaining } = layoutTutorial(markdown, ['answer'])
   assert.deepEqual(remaining, ['answer'])

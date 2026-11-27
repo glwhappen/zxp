@@ -114,7 +114,7 @@ export function layoutTutorial(markdown, kinds) {
     }
   }
 
-  // 只有作者手动插入的 {{submit:...}} 才会出现在教程中间；其余提交框一律放到末尾的「交作业」。
+  // 每个旧提交类型只在第一次显式标记处渲染；没标记的类型不产生教程块。
   for (let index = 0; index < tokens.length; index++) {
     if (!markers[index]) continue
     addSlots(index, [markers[index]])

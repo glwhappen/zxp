@@ -409,13 +409,14 @@ export async function saveCourse(db, user, data, courseId) {
 // 提交框只出现在作者手动占位的地方：开启了提交方式就必须在教程里写 {{submit:kind}}。
 export function assertSubmissionMarkers(tutorial, methods) {
   const specs = submissionSpecs(tutorial)
-  for (const kind of methods) {
-    if (kind === 'learned') continue
+  const submissionMethods = methods.filter(kind => kind !== 'learned')
+  const unplaced = submissionMethods.filter(kind => !specs.some(item => item.kind === kind))
+  if (unplaced.length) {
+    fail(400, `有 ${unplaced.length} 个交付物没放进正文（${kindLabels(unplaced)}）。请在对应步骤单独一行插入 `
+      + `${unplaced.map(kind => `{{submit:${kind}|这一题要交什么}}`).join('、')}，或关闭对应的提交方式。`)
+  }
+  for (const kind of submissionMethods) {
     const spec = specs.find(item => item.kind === kind)
-    if (!spec) {
-      fail(400, `教程里没有「${kindLabels([kind])}」的提交位置：请在需要的地方单独一行插入 `
-        + `{{submit:${kind}|这一题要交什么}}，或关闭这个提交方式。`)
-    }
     if (!spec.prompt || spec.prompt.length < 4) {
       fail(400, `「${kindLabels([kind])}」的提交框缺少说明：把标记写成 `
         + `{{submit:${kind}|这一题要交什么}}，让学习者知道该交什么。`)
