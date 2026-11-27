@@ -329,7 +329,9 @@ function inlineSlot(stage, course, item, signedIn) {
   } else if (fileFormat(item.format)) {
     input = `<div class="upload-row"><label class="file-picker">${icon('upload', 18)}<span>选择${item.format === 'image' ? '图片' : '文件'}</span>
       <input name="upload" type="file" aria-label="${name}" ${item.format === 'image' ? 'accept="image/png,image/jpeg,image/gif,image/webp"' : ''} required></label>
-      <span class="file-label">图片不超过 10 MB</span></div>`
+      <span class="file-label">不超过 10 MB</span></div>
+      <p class="paste-hint" data-item-paste tabindex="0" role="button">也可以直接按 Ctrl+V 粘贴${item.format === 'image' ? '截图' : '文件'}，或拖进这张卡片</p>
+      <div class="deliverable-preview" data-item-preview hidden></div>`
   } else if (['text', 'output'].includes(item.format)) {
     input = `<textarea name="value" aria-label="${name}" rows="4" maxlength="20000" placeholder="${item.format === 'output' ? '粘贴命令输出或结果' : '在这里写下你的回答'}" ${item.format === 'output' ? 'class="deliverable-output" spellcheck="false"' : ''} required>${esc(value)}</textarea>`
   } else {
@@ -337,7 +339,8 @@ function inlineSlot(stage, course, item, signedIn) {
       maxlength="${item.format === 'link' ? 2000 : 500}" value="${esc(value)}" placeholder="${item.format === 'link' ? 'https://' : '写下简短的回答'}" required>`
   }
   const file = saved?.filename ? `<a href="/api/stages/${key(stage.id)}/submission-file/${key(saved.eventId)}${course ? '?courseId=' + key(course.id) : ''}">${esc(saved.filename)}</a>` : ''
-  return `<form class="inline-deliverable" data-form="deliverable" data-item="${item.key}" data-format="${item.format}">
+  const upload = fileFormat(item.format) ? ' data-upload="1"' : ''
+  return `<form class="inline-deliverable" data-form="deliverable" data-item="${item.key}" data-format="${item.format}"${upload}>
     ${head}${body}<div class="deliverable-input">${input}</div>
     <div class="deliverable-file" data-item-file>${file}</div><div class="form-error" role="alert" hidden></div>
     <p class="deliverable-feedback" data-item-feedback${saved?.feedback ? '' : ' hidden'}>${esc(saved?.feedback)}</p>

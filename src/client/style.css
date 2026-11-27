@@ -225,6 +225,14 @@ progress::-webkit-progress-value { background: var(--accent); }
 .deliverable-status[data-state="submitted"] { color: #2f6b52; }
 .deliverable-status[data-state="passed"] { color: #1f7a4d; }
 .deliverable-status[data-state="revise"] { color: #a3541a; }
+.inline-deliverable .paste-hint { margin: 2px 0 0; width: fit-content; color: #6a4bb0; font-size: 12.5px; font-weight: 600; cursor: pointer; border-bottom: 1px dashed #d6c7f0; }
+.inline-deliverable .paste-hint:hover { border-bottom-color: #a98ce0; }
+.deliverable-preview { display: grid; gap: 6px; margin-top: 2px; }
+.deliverable-preview[hidden] { display: none; }
+.deliverable-preview img { max-width: min(100%, 260px); max-height: 180px; border: 1px solid #e6e0f0; border-radius: 10px; background: #faf8fd; object-fit: contain; }
+.deliverable-preview .preview-file { color: #4a3f5c; font-size: 13px; }
+.inline-deliverable.drop-target { border-color: #a98ce0; background: #fbf8ff; box-shadow: inset 0 0 0 1px #d9c8f5; }
+.inline-deliverable.has-upload .paste-hint { display: none; }
 .deliverable-output { font-family: ui-monospace, monospace; }
 .deliverable-progress { margin-top: 8px; }
 @media (min-width: 640px) { .deliverable-choice { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } }

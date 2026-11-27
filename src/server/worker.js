@@ -41,7 +41,7 @@ const assets = new Map([
   ['/assets/apple-touch-icon-v2.png', [touchIcon, 'image/png']],
 ])
 const security = {
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' https: data:; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'",
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'",
   'Referrer-Policy': 'same-origin',
   'X-Content-Type-Options': 'nosniff',
 }

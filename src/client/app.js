@@ -938,7 +938,9 @@ function applyStage(stage, kind, context) {
   if (kind === 'review' || kind === 'deliverable') {
     for (const form of main.querySelectorAll('form[data-form="deliverable"]')) {
       const saved = stage.inlineSubmissions.find(entry => entry.item_key === form.dataset.item)
-      form.querySelector('[data-item-status]').textContent = inlineSubmissionStatus(saved)
+      const status = form.querySelector('[data-item-status]')
+      status.textContent = inlineSubmissionStatus(saved)
+      status.dataset.state = deliverableStatusState(saved)
       const feedback = form.querySelector('[data-item-feedback]')
       feedback.textContent = saved?.feedback ?? ''
       feedback.hidden = !saved?.feedback
@@ -1794,6 +1796,7 @@ async function handleForm(form) {
         attachment.textContent = file.filename
         form.querySelector('[data-item-file]').replaceChildren(attachment)
         form.elements.upload.value = ''
+        clearDeliverablePreview(form)
       }
       break
     }
@@ -1889,21 +1892,139 @@ document.addEventListener('keydown', event => {
   }
 })
 
-document.addEventListener('paste', async event => {
-  if (!state.current?.stage || state.quick || dialog.open || zoomLayer
-    || !main.querySelector('[data-form="upload"][data-kind="screenshot"] input[type="file"]')) return
-  const items = [...(event.clipboardData?.items ?? [])]
-  const image = items.find(item => item.kind === 'file' && item.type.startsWith('image/'))?.getAsFile()
-  if (!image) return
-  const typing = event.target.closest?.('input, textarea, [contenteditable="true"]')
-  if (typing && event.clipboardData.getData('text/plain')) return
-  event.preventDefault()
-  if (!requireLogin()) return
-  try {
-    await pasteScreenshot(image, screenshotOptions(state.current))
-  } catch (error) {
-    announce(error.message, true)
+const deliverableStatusState = saved => (!saved ? 'empty' : saved.reviewStatus === 'revise' ? 'revise'
+  : saved.reviewStatus === 'passed' ? 'passed' : 'submitted')
+
+// 行内交付物里「粘贴即上传」：图片/文件类交付物支持剪贴板粘贴与拖拽。
+function deliverableUploadForms() {
+  return [...main.querySelectorAll('form[data-form="deliverable"][data-upload]')]
+}
+
+function deliverableUploadTarget() {
+  const forms = deliverableUploadForms()
+  if (!forms.length) return null
+  const focused = forms.find(form => form.contains(document.activeElement))
+  if (focused) return focused
+  if (forms.length === 1) return forms[0]
+  const middle = window.innerHeight / 2
+  return forms
+    .map(form => ({ form, distance: Math.abs(form.getBoundingClientRect().top + form.offsetHeight / 2 - middle) }))
+    .sort((a, b) => a.distance - b.distance)[0].form
+}
+
+function clearDeliverablePreview(form) {
+  const preview = form.querySelector('[data-item-preview]')
+  if (form.dataset.previewUrl) URL.revokeObjectURL(form.dataset.previewUrl)
+  delete form.dataset.previewUrl
+  if (preview) {
+    preview.replaceChildren()
+    preview.hidden = true
   }
+  form.classList.remove('has-upload', 'drop-target')
+  const label = form.querySelector('.file-label')
+  if (label) label.textContent = '不超过 10 MB'
+}
+
+function setDeliverableFile(form, file) {
+  if (!form || !file) return
+  if (file.size > 10 * 1024 * 1024) return announce('文件不能超过 10 MB。', true)
+  const input = form.elements.upload
+  if (!input) return
+  const accepted = input.accept?.split(',').map(value => value.trim()).filter(Boolean) ?? []
+  if (accepted.length && !accepted.includes(file.type)) return announce('这个交付物只接受 ' + accepted.map(type => type.split('/')[1]).join('、') + ' 格式。', true)
+  const transfer = new DataTransfer()
+  transfer.items.add(file)
+  input.files = transfer.files
+  const label = form.querySelector('.file-label')
+  if (label) label.textContent = file.name || '已粘贴'
+  const preview = form.querySelector('[data-item-preview]')
+  if (preview) {
+    if (form.dataset.previewUrl) URL.revokeObjectURL(form.dataset.previewUrl)
+    delete form.dataset.previewUrl
+    preview.replaceChildren()
+    if (file.type.startsWith('image/')) {
+      const image = document.createElement('img')
+      image.src = form.dataset.previewUrl = URL.createObjectURL(file)
+      image.alt = '待提交的图片预览'
+      preview.append(image)
+    } else {
+      const name = document.createElement('span')
+      name.className = 'preview-file'
+      name.textContent = '已选：' + (file.name || '已粘贴的文件')
+      preview.append(name)
+    }
+    preview.hidden = false
+  }
+  form.classList.add('has-upload')
+  announce('已粘贴到「' + (form.querySelector('.deliverable-name')?.textContent ?? '交付物') + '」，确认无误后点提交。')
+}
+
+document.addEventListener('click', async event => {
+  const hint = event.target.closest?.('[data-item-paste]')
+  if (!hint) return
+  const form = hint.closest('form[data-form="deliverable"]')
+  if (!form) return
+  if (!state.user) return requireLogin()
+  try {
+    const items = await navigator.clipboard.read()
+    for (const item of items) {
+      const type = item.types.find(value => value.startsWith('image/'))
+      if (!type) continue
+      const blob = await item.getType(type)
+      setDeliverableFile(form, new File([blob], '粘贴的截图.' + type.split('/')[1], { type }))
+      return
+    }
+    announce('剪贴板里没有图片，先用截图工具截一张再点这里。', true)
+  } catch (error) {
+    announce('浏览器没有允许读取剪贴板，直接按 Ctrl+V 也可以粘贴图片。', true)
+  }
+})
+
+document.addEventListener('paste', async event => {
+  if (!state.current?.stage || state.quick || dialog.open || zoomLayer) return
+  const items = [...(event.clipboardData?.items ?? [])]
+  const typed = event.target.closest?.('input, textarea, [contenteditable="true"]')
+  const typing = typed && !typed.matches('input[type="file"]')
+  if (typing && event.clipboardData.getData('text/plain')) return
+  const legacy = main.querySelector('[data-form="upload"][data-kind="screenshot"] input[type="file"]')
+  const file = items.find(item => item.kind === 'file')?.getAsFile()
+  if (!file) return
+  if (legacy && file.type.startsWith('image/')) {
+    event.preventDefault()
+    if (!requireLogin()) return
+    try {
+      await pasteScreenshot(file, screenshotOptions(state.current))
+    } catch (error) {
+      announce(error.message, true)
+    }
+    return
+  }
+  const form = deliverableUploadTarget()
+  if (!form || !state.user) return
+  event.preventDefault()
+  setDeliverableFile(form, file)
+})
+
+document.addEventListener('dragover', event => {
+  const form = event.target.closest?.('form[data-form="deliverable"][data-upload]')
+  if (!form || !state.current?.stage) return
+  event.preventDefault()
+  form.classList.add('drop-target')
+})
+
+document.addEventListener('dragleave', event => {
+  const form = event.target.closest?.('form[data-form="deliverable"][data-upload]')
+  if (form && !form.contains(event.relatedTarget)) form.classList.remove('drop-target')
+})
+
+document.addEventListener('drop', event => {
+  const form = event.target.closest?.('form[data-form="deliverable"][data-upload]')
+  if (!form) return
+  event.preventDefault()
+  form.classList.remove('drop-target')
+  if (!state.user) return
+  const file = event.dataTransfer?.files?.[0]
+  if (file) setDeliverableFile(form, file)
 })
 
 document.addEventListener('click', async event => {
