@@ -1,6 +1,6 @@
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
-import { COURSE_LABELS, kindLabels, LABELS } from '../shared.js'
+import { COURSE_LABELS, DELIVERABLE_FORMATS, kindLabels, LABELS } from '../shared.js'
 import { icon } from './icons.js'
 import { courseStart, lessonNeighbors } from './lesson-navigation.js'
 import { contentWidget, layoutTutorial, submissionKinds } from './tutorial.js'
@@ -383,6 +383,7 @@ export function stagePage(stage, course, entry, signedIn) {
           <div class="lesson-status"><div class="stats" data-stage-stats>${stageStats(stage)}</div>${submissionSlot(stage, 'learned')}</div>
         </header>
         <section class="task-box"><h2>${icon('target', 20)} 学习任务</h2><p>${esc(stage.task)}</p></section>
+        ${deliverablePanel(stage.deliverable)}
         ${tutorialPanel(stage, signedIn)}
         ${finishPanel(stage)}
         ${course ? `<div data-lesson-navigation>${lessonNavigation(course, stage.id)}</div>` : ''}
@@ -398,6 +399,14 @@ export function stagePage(stage, course, entry, signedIn) {
 const options = (choices, selected) => choices.map(([value, name]) =>
   `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(name)}</option>`).join('')
 const visOptions = value => options([['private', '私有'], ['public', '公开']], value)
+
+function deliverablePanel(deliverable) {
+  if (!deliverable) return ''
+  return `<section class="lesson-panel deliverable"><h2>${icon('file', 20)} 交付物</h2>
+    <dl><dt>名称</dt><dd>${esc(deliverable.name)}</dd>
+      <dt>形式</dt><dd>${esc(DELIVERABLE_FORMATS[deliverable.format])}</dd>
+      <dt>验收方式</dt><dd>${esc(deliverable.acceptance)}</dd></dl></section>`
+}
 
 export function pickedStages(editor) {
   const titles = new Map(editor.available.map(stage => [stage.id, stage.title]))
@@ -493,6 +502,11 @@ export function stageEditor(stage, mode = 'stage') {
         value="${esc(stage?.alias)}" placeholder="例如 bind" autocapitalize="none" spellcheck="false">
       <small class="subtle">同一课程内不能重复，链接会优先使用别名。</small></label>` : ''}
     <label>学习任务<textarea name="task" required maxlength="5000" rows="2" placeholder="描述一个可以完成的任务">${esc(stage?.task)}</textarea></label>
+    ${lesson ? deliverablePanel(stage?.deliverable) : `<fieldset class="deliverable-editor"><legend>交付物（选填）</legend>
+      <label>交付物名称<input name="deliverableName" maxlength="120" value="${esc(stage?.deliverable?.name)}" placeholder="例如，恢复检查报告"></label>
+      <label>交付物形式<select name="deliverableFormat">${options(Object.entries(DELIVERABLE_FORMATS), stage?.deliverable?.format ?? 'text')}</select></label>
+      <label>验收方式<textarea name="deliverableAcceptance" maxlength="3000" rows="3" placeholder="写下检查步骤、可运行的命令或期望结果">${esc(stage?.deliverable?.acceptance)}</textarea></label>
+      <p class="subtle">填写名称和验收方式后，学习者就能在关卡看到交付要求。清空两项可移除。</p></fieldset>`}
     <label><span class="field-label">教程 <span class="subtle">支持 Markdown</span></span><textarea name="tutorial" rows="6" maxlength="35000" placeholder="练习步骤、示例和参考链接">${esc(stage?.tutorial)}</textarea></label>
     <div class="placement-tools">
       <p class="subtle" data-placement-status role="status">将光标放在练习题后，插入对应的提交框。</p>

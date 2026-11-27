@@ -1444,6 +1444,14 @@ async function handleAction(control) {
 async function handleForm(form) {
   const data = new FormData(form)
   const body = Object.fromEntries(data)
+  if (data.has('deliverableName')) {
+    const { deliverableName, deliverableFormat, deliverableAcceptance } = body
+    body.deliverable = deliverableName.trim() || deliverableAcceptance.trim()
+      ? { name: deliverableName, format: deliverableFormat, acceptance: deliverableAcceptance } : null
+    delete body.deliverableName
+    delete body.deliverableFormat
+    delete body.deliverableAcceptance
+  }
   switch (form.dataset.form) {
     case 'wish-create': {
       const author = state.user?.id
@@ -1522,7 +1530,7 @@ async function handleForm(form) {
     case 'course-draft-stage': {
       const editor = state.editor
       const id = form.dataset.id || crypto.randomUUID()
-      const stage = { ...body, id, owned: true, methods: ['learned', ...data.getAll('methods')] }
+      const stage = { ...body, id, owned: true, methods: ['learned', ...data.getAll('methods')], required: data.getAll('required') }
       if (editor.newStages.has(id)) editor.available = editor.available.map(item => item.id === id ? stage : item)
       else {
         editor.available.unshift(stage)

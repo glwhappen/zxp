@@ -138,6 +138,28 @@ async function register(username) {
   return res.headers.get('Set-Cookie').split(';')[0]
 }
 
+test('交付物随关卡提供，旧更新不清除，私有课程不泄露', async () => {
+  const owner = await register('deliverable-owner')
+  const stranger = await register('deliverable-reader')
+  const deliverable = { name: '恢复报告', format: 'output', acceptance: '检查输出为 ok' }
+  const template = { title: '演练', task: '恢复练习库' }
+  const course = await data('/api/courses', { method: 'POST', cookie: owner, json: {
+    title: '可验收的练习', stageIds: ['draft'], newStages: [{ clientId: 'draft', ...template, deliverable }],
+  } }, 201)
+  const stageId = course.stages[0].id
+  const path = '/api/stages/' + stageId
+  const inCourse = path + '?courseId=' + course.id
+  assert.deepEqual((await data(inCourse, { cookie: owner })).deliverable, deliverable)
+  await data(inCourse, { cookie: stranger }, 404)
+  await data(path, { method: 'PUT', cookie: owner, json: { ...template, deliverable: { ...deliverable, format: 'unknown' } } }, 400)
+  assert.deepEqual((await data(path, { method: 'PUT', cookie: owner, json: template })).deliverable, deliverable)
+  assert.equal((await data(path, { method: 'PUT', cookie: owner, json: { ...template, deliverable: null } })).deliverable, null)
+  const added = await data('/api/courses/' + course.id + '/stages', { method: 'POST', cookie: owner, json: {
+    ...template, deliverable, expectedRevision: course.revision,
+  } }, 201)
+  assert.deepEqual(added.stage.deliverable, deliverable)
+})
+
 test('own levels stay reusable across own courses and cannot be borrowed by others', async () => {
   const alice = await register('alice')
   const bob = await register('bob')

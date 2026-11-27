@@ -1,4 +1,4 @@
-import { AUTHOR_LABELS, KINDS, METHODS } from '../shared.js'
+import { AUTHOR_LABELS, DELIVERABLE_FORMATS, KINDS, METHODS } from '../shared.js'
 import { checkOrigin, choice, field, json, objectBody, RequestError } from './core.js'
 import {
   CATEGORIES, courseDetail, courseOverview, joinCourse, listCourses, listStages, markLearned,
@@ -48,6 +48,10 @@ const course = {
 const stage = {
   title: string,
   task: string,
+  deliverable: { anyOf: [{ type: 'object', properties: {
+    name: string, format: enumeration(Object.keys(DELIVERABLE_FORMATS)), acceptance: string,
+  }, required: ['name', 'format', 'acceptance'], additionalProperties: false }, { type: 'null' }],
+  description: '交付物名称、形式与验收方式；更新时省略保留，传 null 清除。' },
   tutorial: { ...string, description: 'Markdown 教程。开启的每种提交方式都必须在独立段落里占位，并写清要交什么：{{submit:answer|写下 3 个候选和理由}}（screenshot/file 同理），缺少标记或说明会保存失败；{{ask:问题}} 或 {{ask:问题|选项1,选项2}} 在步骤里放一个小提问。使用 prompt 语言的围栏代码块展示可一键复制的提示词，details 语言的围栏代码块展示默认收起的 Markdown 补充说明；语言名后可加标题。内容含围栏时，外层使用更多反引号。' },
   methods: array(enumeration(METHODS)),
   required: { ...array(enumeration(KINDS)), description: '必填的提交方式，必须是 methods 中已开启的项。必填未提交时无法标记学会。' },
@@ -112,6 +116,7 @@ tool('course_lesson_update', '更新本课程里的关卡名称、任务和讲�
 ({ DB }, user, args) => saveCourseLesson(DB, user, id(args, 'courseId'), id(args, 'stageId'), args))
 tool('course_stage_create', '在可编辑课程末尾创建关卡。新关卡使用课程的可见性，可用 required 设定必填提交。', {
   courseId: string, title: stage.title, task: stage.task, tutorial: stage.tutorial, methods: stage.methods,
+  deliverable: stage.deliverable,
   alias: { ...string, description: '可选步骤别名，同一课程内唯一。' },
   required: stage.required, expectedRevision,
 }, ['courseId', 'title', 'task', 'expectedRevision'], ({ DB }, user, args) => addCourseStage(DB, user, id(args, 'courseId'), args))

@@ -182,10 +182,10 @@ export async function addCourseStage(db, user, id, input) {
     guardCourse(db, id, user.id, revision),
     ...checkpoint(db, id, revision, user.id, 'structure'),
     statement(db, `
-      INSERT INTO stages (id, owner_id, title, task, tutorial, methods, required)
-      SELECT ?, owner_id, ?, ?, ?, ?, ? FROM courses WHERE id = ?
+      INSERT INTO stages (id, owner_id, title, task, tutorial, methods, required, deliverable)
+      SELECT ?, owner_id, ?, ?, ?, ?, ?, ? FROM courses WHERE id = ?
     `, stageId, stage.title, stage.task, stage.tutorial, JSON.stringify(stage.methods),
-      JSON.stringify(stage.required), id),
+      JSON.stringify(stage.required), JSON.stringify(stage.deliverable), id),
     statement(db, 'INSERT INTO course_stages (course_id, stage_id, position, alias) VALUES (?, ?, ?, ?)', id, stageId, course.stages.length, alias),
     statement(db, 'UPDATE courses SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', id),
   ])

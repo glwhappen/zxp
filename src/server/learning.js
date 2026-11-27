@@ -1,5 +1,5 @@
 import {
-  enabledMethods, KINDS, kindLabels, METHODS, missingRequired, parseList, requiredMethods,
+  DELIVERABLE_FORMATS, enabledMethods, KINDS, kindLabels, METHODS, missingRequired, parseList, requiredMethods,
 } from '../shared.js'
 import { choice, fail, field, requireUser, rows, statement } from './core.js'
 import { submissionSpecs, tutorialFields } from '../client/tutorial.js'
@@ -138,7 +138,7 @@ function stageQuery(db, user, stageId, courseId) {
     field(courseId, '课程 ID', 100)
     return statement(db, `
       SELECT s.id, cs.alias, COALESCE(l.title, s.title) AS title, COALESCE(l.task, s.task) AS task,
-        COALESCE(l.tutorial, s.tutorial) AS tutorial,
+        COALESCE(l.tutorial, s.tutorial) AS tutorial, s.deliverable,
         COALESCE(l.methods, s.methods) AS methods, COALESCE(l.required, s.required) AS required,
         COALESCE(l.required_fields, '[]') AS required_fields, s.owner_id = ?1 AS owned,
         u.name AS author, l.stage_id IS NOT NULL AS customized
@@ -150,7 +150,7 @@ function stageQuery(db, user, stageId, courseId) {
   }
   // 关卡没有单独的可见性：自己的关卡，或它所在的某门课程可读，就能打开。
   return statement(db, `
-    SELECT s.id, s.title, s.task, s.tutorial, s.methods, s.required,
+    SELECT s.id, s.title, s.task, s.tutorial, s.methods, s.required, s.deliverable,
       s.owner_id = ?1 AS owned, u.name AS author
     FROM stages s JOIN users u ON u.id = s.owner_id
     WHERE s.id = ?2 AND (s.owner_id = ?1 OR EXISTS (
@@ -163,7 +163,7 @@ function stageQuery(db, user, stageId, courseId) {
 function stageData(stage) {
   if (!stage) fail(404, '关卡不存在或当前账号无权访问。')
   const methods = enabledMethods(stage.methods)
-  return { ...stage, owned: Boolean(stage.owned), methods, required: requiredMethods(stage.required, methods),
+  return { ...stage, deliverable: JSON.parse(stage.deliverable), owned: Boolean(stage.owned), methods, required: requiredMethods(stage.required, methods),
     requiredFields: parseList(stage.required_fields) }
 }
 
@@ -350,10 +350,10 @@ export async function saveCourse(db, user, data, courseId) {
   if (requirementsChanged) queries.push(insertPrerequisites(db, id, JSON.stringify(prerequisites)))
   for (const stage of newStages.values()) {
     queries.push(statement(db, `
-      INSERT INTO stages (id, owner_id, title, task, tutorial, methods, required)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO stages (id, owner_id, title, task, tutorial, methods, required, deliverable)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `, stage.id, actor, stage.title, stage.task, stage.tutorial, JSON.stringify(stage.methods),
-      JSON.stringify(stage.required)))
+      JSON.stringify(stage.required), JSON.stringify(stage.deliverable)))
   }
   if (!current || reordered) {
     queries.push(statement(db, `
@@ -400,6 +400,16 @@ export function assertSubmissionMarkers(tutorial, methods) {
   }
 }
 
+function deliverableInput(value) {
+  if (value == null) return null
+  if (typeof value !== 'object' || Array.isArray(value)) fail(400, '交付物格式无效。')
+  return {
+    name: field(value.name, '交付物名称', 120),
+    format: choice(value.format, Object.keys(DELIVERABLE_FORMATS), '交付物形式'),
+    acceptance: field(value.acceptance, '验收方式', 3000),
+  }
+}
+
 export function stageInput(data) {
   const title = field(data.title, '关卡名称', 100)
   const task = field(data.task, '学习任务', 5000)
@@ -414,18 +424,19 @@ export function stageInput(data) {
   if (required.some(kind => !selected.includes(kind))) fail(400, '必填项需要同时开启对应的提交方式。')
   const mustSubmit = KINDS.filter(kind => required.includes(kind))
   assertSubmissionMarkers(tutorial, selected)
-  return { title, task, tutorial, methods: selected, required: mustSubmit }
+  return { title, task, tutorial, methods: selected, required: mustSubmit, deliverable: deliverableInput(data.deliverable) }
 }
 
 export async function saveStage(db, user, data, stageId) {
   const owner = requireUser(user)
   if (!stageId) fail(405, '请在课程编辑页创建关卡。')
   await ownedStage(db, user, stageId)
-  const { title, task, tutorial, methods, required } = stageInput(data)
+  const { title, task, tutorial, methods, required, deliverable } = stageInput(data)
   const id = stageId
-  const values = [title, task, tutorial, JSON.stringify(methods), JSON.stringify(required), id, owner]
+  const values = [title, task, tutorial, JSON.stringify(methods), JSON.stringify(required),
+    data.deliverable === undefined ? null : JSON.stringify(deliverable), id, owner]
   const write = statement(db, `UPDATE stages SET title = ?, task = ?, tutorial = ?, methods = ?, required = ?,
-    updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?`, ...values)
+    deliverable = COALESCE(?, deliverable), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?`, ...values)
   await db.batch([write])
   return stageDetail(db, user, id)
 }
