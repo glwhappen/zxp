@@ -5,6 +5,7 @@ import { icon } from './icons.js'
 import { courseStart, lessonNeighbors } from './lesson-navigation.js'
 import { contentWidget, inlineDeliverables, layoutTutorial, submissionKinds } from './tutorial.js'
 import { choiceFormat, fileFormat, formats } from './inline-deliverables.js'
+import { resolveConditionals } from './conditionals.js'
 import { lessonQualityMessage } from './lesson-quality.js'
 
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
@@ -366,6 +367,7 @@ export function inlineSubmissionStatus(saved) {
 // 这样下一步的提示词可以直接复制使用。值来自用户自己，仍然去掉可能破坏 Markdown/HTML 的字符。
 export function fillTutorialValues(markdown, values) {
   if (!markdown || !values) return markdown
+  markdown = resolveConditionals(markdown, values)
   return markdown.replace(/\{\{value:([a-z0-9-]{1,64})\}\}/g, (whole, key) => {
     const value = values[key]
     if (typeof value !== 'string' || !value.trim()) return whole
@@ -658,7 +660,7 @@ export function stageEditor(stage, mode = 'stage') {
         <label class="label-choice"><input type="checkbox" data-item-required> 设为必填</label>
         ${button('insert-deliverable', '插入交付物', 'btn', 'plus')}
       </fieldset>
-      <p class="subtle" data-placement-status role="status">将光标放在练习步骤后的空行，再插入交付物。</p>
+      <p class="subtle" data-placement-status role="status">将光标放在练习步骤后的空行，再插入交付物。想让内容按学习者的选择切换，在教程里写 {{#if:键=值}}…{{#else}}…{{/if}}（整段）或 {{if:键=值|这样说|那样说}}（一句话），键用前面某个单选交付物的 key。</p>
       <details><summary>旧版提问和提交工具</summary>
       <input data-submit-prompt maxlength="300" placeholder="这一题要交什么（写清：交什么、几条、什么格式）">
       <div class="inline-actions">${submissionKinds.filter(kind => !lesson || stage.methods.includes(kind))
