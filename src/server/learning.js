@@ -226,13 +226,18 @@ export async function stageDetail(db, user, stageId, courseId) {
         ORDER BY e.id DESC LIMIT 1
       )
       WHERE i.stage_id = ? AND i.user_id = ?`, stageId, id))])
+  const values = courseId ? Object.fromEntries((await rows(statement(db, `
+    SELECT i.item_key, i.value FROM inline_submissions i
+    JOIN course_stages cs ON cs.stage_id = i.stage_id
+    WHERE cs.course_id = ? AND i.user_id = ? AND i.value IS NOT NULL AND trim(i.value) <> ''
+  `, courseId, id))).map(entry => [entry.item_key, entry.value])) : {}
   const missingInline = inlineMissingItems(stage.inlineRequired, inlineSubmissions)
   const fields = new Set(tutorialFields(stage.tutorial).map(item => item.key ?? item.name))
   const fieldStats = fieldCounts.results.filter(item => fields.has(item.field))
   return { ...stage, learned: Boolean(myLearned) && !missing.length && !missingFields.length && !missingInline.length && !blocked,
     reviewBlocked: Boolean(blocked), stats,
     submissions: submissions.results, answers: answers.results, fieldStats, missing, missingFields,
-    notes: notes.notes, noteCanWrite: notes.canWrite, timeline, inlineSubmissions, missingInline }
+    notes: notes.notes, noteCanWrite: notes.canWrite, timeline, inlineSubmissions, missingInline, values }
 }
 
 export async function studyStageDetail(db, user, stageId, courseId) {

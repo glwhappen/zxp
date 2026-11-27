@@ -1987,7 +1987,15 @@ document.addEventListener('paste', async event => {
   const items = [...(event.clipboardData?.items ?? [])]
   const typed = event.target.closest?.('input, textarea, [contenteditable="true"]')
   const typing = typed && !typed.matches('input[type="file"]')
-  if (typing && event.clipboardData.getData('text/plain')) return
+  if (typing) {
+    // 链接类交付物：粘贴地址后自动保存，省掉再点一次按钮。
+    const form = typed.closest?.('form[data-form="deliverable"][data-format="link"]')
+    if (!form || !state.user) return
+    const text = event.clipboardData.getData('text/plain').trim()
+    if (!/^https?:\/\//i.test(text)) return
+    setTimeout(() => { if (form.isConnected && !form.dataset.pending) form.requestSubmit() }, 0)
+    return
+  }
   const legacy = main.querySelector('[data-form="upload"][data-kind="screenshot"] input[type="file"]')
   const file = items.find(item => item.kind === 'file')?.getAsFile()
   if (!file) return

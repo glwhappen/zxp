@@ -345,7 +345,7 @@ function inlineSlot(stage, course, item, signedIn) {
   const upload = fileFormat(item.format) ? ' data-upload="1"' : ''
   const auto = item.format === 'confirm' || choiceFormat(item.format) || fileFormat(item.format)
   const action = auto
-    ? `<span class="deliverable-auto" data-item-auto>${fileFormat(item.format) ? '选好或粘贴后自动提交' : '选中即提交'}</span>`
+    ? `<span class="deliverable-auto" data-item-auto>${item.format === 'link' ? '粘贴地址后自动保存' : fileFormat(item.format) ? '选好或粘贴后自动提交' : '选中即提交'}</span>`
     : '<button class="btn primary">保存这一项</button>'
   return `<form class="inline-deliverable" data-form="deliverable" data-item="${item.key}" data-format="${item.format}"${upload}${auto ? ' data-auto="1"' : ''}>
     ${head}${body}<div class="deliverable-input">${input}</div>
@@ -362,6 +362,17 @@ export function inlineSubmissionStatus(saved) {
   return '已交'
 }
 
+// 教程里的 {{value:key}} 会换成学习者在同一门课里已经提交过的内容（例如自己填的 Webhook 地址），
+// 这样下一步的提示词可以直接复制使用。值来自用户自己，仍然去掉可能破坏 Markdown/HTML 的字符。
+export function fillTutorialValues(markdown, values) {
+  if (!markdown || !values) return markdown
+  return markdown.replace(/\{\{value:([a-z0-9-]{1,64})\}\}/g, (whole, key) => {
+    const value = values[key]
+    if (typeof value !== 'string' || !value.trim()) return whole
+    return value.trim().replace(/[<>`]/g, '').replace(/\s+/g, ' ')
+  })
+}
+
 function tutorialPanel(stage, signedIn, course) {
   const kinds = submissionKinds.filter(kind => stage.methods.includes(kind) || stage.submissions.some(entry => entry.kind === kind))
   if (!stage.tutorial) {
@@ -369,7 +380,7 @@ function tutorialPanel(stage, signedIn, course) {
       ${kinds.map(kind => submissionSlot(stage, kind)).join('')}</section>` : ''
   }
 
-  const { blocks } = layoutTutorial(stage.tutorial, kinds)
+  const { blocks } = layoutTutorial(fillTutorialValues(stage.tutorial, stage.values), kinds)
   const content = blocks.map(block => block.widget ? lessonWidget(block.widget) : block.kind ? submissionSlot(stage, block.kind, block.prompt)
     : block.field ? askSlot(stage, block.field, signedIn) : block.deliverable ? inlineSlot(stage, course, block.deliverable, signedIn)
       : markdownBlock(block.html)).join('')

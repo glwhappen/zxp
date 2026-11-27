@@ -70,6 +70,9 @@ function inlineValue(item, input) {
     try { url = new URL(value) } catch { fail(400, '请输入完整的网页链接。') }
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) fail(400, '只接受不含凭据的网页链接。')
   }
+  if (item.pattern && !new RegExp(item.pattern).test(value)) {
+    fail(400, item.patternHint || '内容格式不对，请检查后再提交。')
+  }
   return value
 }
 

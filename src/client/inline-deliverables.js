@@ -11,14 +11,20 @@ export function inlineDeliverable(token) {
   try {
     if (!raw.endsWith('}}')) throw new Error()
     const item = JSON.parse(raw.slice(14, -2))
-    const { key, name, format, prompt, acceptance, required, options = [] } = item
+    const { key, name, format, prompt, acceptance, required, options = [], pattern, patternHint } = item
     if (typeof key !== 'string' || !/^[a-z0-9-]{1,64}$/.test(key) || !Object.hasOwn(formats, format)
       || ![[name, 120], [prompt, 300], [acceptance, 1000]].every(([value, max]) =>
         typeof value === 'string' && value.trim() && value.length <= max)
       || typeof required !== 'boolean' || !Array.isArray(options)
       || (choiceFormat(format) ? options.length < 2 || options.length > 12 || new Set(options).size !== options.length
-        || options.some(option => typeof option !== 'string' || !option.trim() || option.length > 100) : options.length !== 0)) throw new Error()
-    return { key, name, format, prompt, acceptance, required, options }
+        || options.some(option => typeof option !== 'string' || !option.trim() || option.length > 100) : options.length !== 0)
+      || (pattern !== undefined && (typeof pattern !== 'string' || !pattern.trim() || pattern.length > 200
+        || (() => { try { new RegExp(pattern); return false } catch { return true } })()))
+      || (patternHint !== undefined && (typeof patternHint !== 'string' || !patternHint.trim() || patternHint.length > 200))
+    ) throw new Error()
+    return { key, name, format, prompt, acceptance, required, options,
+      ...(pattern === undefined ? {} : { pattern: pattern.trim() }),
+      ...(patternHint === undefined ? {} : { patternHint: patternHint.trim() }) }
   } catch {
     return { invalid: true }
   }
