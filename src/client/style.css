@@ -13,8 +13,8 @@
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: pan-x pan-y; }
-body { margin: 0; min-width: 310px; touch-action: pan-x pan-y; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; min-width: 310px; }
 [hidden] { display: none !important; }
 a { color: inherit; text-decoration: none; }
 button, input, textarea, select { font: inherit; }
@@ -56,7 +56,7 @@ main:focus { outline: 0; }
 .account-btn { padding: 0 9px; }
 .account-label { display: block; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 .avatar { display: inline-grid; place-items: center; font-size: 13px; min-width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-dark); font-weight: 800; }
-.mobile-menu { display: none; }
+.mobile-menu, .mobile-nav { display: none; }
 main { max-width: 1350px; margin: 0 auto; padding: 32px 34px 58px; }
 .initial-skeleton { display: grid; gap: 13px; }
 .initial-skeleton span { display: block; border-radius: 9px; background: #ece7f7; }
@@ -559,6 +559,7 @@ legend { font-size: 13px; font-weight: 670; color: #473a58; }
   .hero-visual { min-width: 200px; }
 }
 @media (max-width: 670px) {
+  html { scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
   /* iOS 对字号小于 16px 的输入框会在聚焦时自动放大整页，这里统一压到 16px */
   input, textarea, select { font-size: 16px; }
   .search-box input, .ask-field input[data-ask-text], .ask-tools input { font-size: 16px; }
@@ -567,11 +568,14 @@ legend { font-size: 13px; font-weight: 670; color: #473a58; }
   .menu-open .sidebar { display: flex; }
   .sidebar .brand { margin-bottom: 25px; }
   .mobile-menu { display: inline-flex; }
-  .topbar-content { min-height: 61px; padding-inline: 13px; gap: 8px; }
+  .topbar-content { min-height: 61px; padding: env(safe-area-inset-top) max(13px, env(safe-area-inset-right)) 0 max(13px, env(safe-area-inset-left)); gap: 8px; }
   .top-actions { gap: 6px; }
   .top-actions .btn { padding-inline: 8px; font-size: 12px; }
   .login-btn svg, .top-actions .create-course svg, .account-label { display: none; }
-  main { padding: 23px 14px 45px; }
+  main { padding: 23px max(14px, env(safe-area-inset-right)) calc(82px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+  .mobile-nav:not(:empty) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; position: fixed; z-index: 9; inset: auto 0 0; padding: 5px max(12px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -3px 14px #25134c0d; }
+  .mobile-nav .nav-link { justify-content: center; flex-direction: column; gap: 3px; min-height: 48px; padding: 4px; margin: 0; font-size: 12px; text-align: center; }
+  .mobile-nav .nav-link:focus-visible { outline-offset: -2px; }
   .hero { min-height: 235px; }
   .hero-copy { max-width: 100%; padding: 22px 17px; }
   .hero-copy p { max-width: 76%; font-size: 13px; }

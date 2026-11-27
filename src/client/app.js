@@ -19,6 +19,7 @@ import {
 const main = document.querySelector('#main')
 const sidebar = document.querySelector('#sidebar')
 const topbar = document.querySelector('#topbar')
+const mobileNav = document.querySelector('#mobile-nav')
 const dialog = document.querySelector('#dialog')
 const toast = document.querySelector('#toast')
 const navigationProgress = document.querySelector('#navigation-progress')
@@ -196,7 +197,7 @@ function paintShell() {
   const identity = JSON.stringify([state.user?.id, state.user?.name, state.user?.isAdmin])
   const active = activeNav()
   if (identity === shellIdentity) {
-    for (const item of sidebar.querySelectorAll('nav a')) {
+    for (const item of [...sidebar.querySelectorAll('nav a'), ...mobileNav.querySelectorAll('a')]) {
       const selected = item.pathname === active
       item.classList.toggle('active', selected)
       if (selected) item.setAttribute('aria-current', 'page')
@@ -213,11 +214,13 @@ function paintShell() {
     ['学习', [['/', '探索课程', 'compass'], ['/learning', '我的学习', 'book'], ['/wishes', '课程许愿', 'spark']]],
     ['创作', [['/owned', '我的创作', 'grid'], ['/stages', '我的关卡', 'layers']]],  ]
   if (state.user?.isAdmin) sections.push(['管理', [['/admin', '管理后台', 'lock']]])
+  const navItem = ([url, label, symbol]) => `<a class="nav-link ${active === url ? 'active' : ''}" href="${url}" data-link
+    ${active === url ? 'aria-current="page"' : ''}>${icon(symbol, 19)}<span>${label}</span></a>`
+  mobileNav.innerHTML = sections[0][1].map(navItem).join('')
   sidebar.innerHTML = `<a class="brand" href="/" data-link><img class="brand-icon" src="/assets/logo-v2.webp" width="42" height="42" alt="" decoding="async">
     <span><strong>${productName}</strong><small>ZXP</small></span></a>
     <nav aria-label="主要导航">${sections.map(([heading, links]) => `<div class="nav-group"><div class="nav-title">${heading}</div>
-      ${links.map(([url, label, symbol]) => `<a class="nav-link ${active === url ? 'active' : ''}" href="${url}" data-link
-        ${active === url ? 'aria-current="page"' : ''}>${icon(symbol, 19)}${label}</a>`).join('')}</div>`).join('')}</nav>
+      ${links.map(navItem).join('')}</div>`).join('')}</nav>
     <div class="sidebar-bottom">${button('mcp', 'MCP 连接', 'nav-link', 'plug')}</div>`
   topbar.innerHTML = `<div class="topbar-content">
     ${button('menu', '', 'icon-btn mobile-menu', 'menu', 'aria-label="打开主导航" aria-expanded="false" aria-controls="sidebar"')}
