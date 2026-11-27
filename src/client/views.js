@@ -321,7 +321,10 @@ function inlineSlot(stage, course, item, signedIn) {
     ${item.acceptance ? `<p class="deliverable-accept"><span>验收</span>${esc(item.acceptance)}</p>` : ''}`
   if (!signedIn) return `<section class="inline-deliverable">${head}${body}<div class="deliverable-actions">${button('login', '登录后提交', 'btn')}</div></section>`
   let input
-  if (choiceFormat(item.format)) {
+  if (item.format === 'confirm') {
+    input = `<label class="choice confirm"><input name="value" type="checkbox" value="done" ${value === 'done' ? 'checked' : ''} required>
+      <span>我已经完成上面的要求</span></label>`
+  } else if (choiceFormat(item.format)) {
     const type = item.format === 'single' ? 'radio' : 'checkbox'
     input = `<div class="deliverable-choice">${item.options.map(option => `<label class="choice">
       <input name="value" type="${type}" value="${esc(option)}" ${selected.includes(option) ? 'checked' : ''} ${type === 'radio' ? 'required' : ''}>

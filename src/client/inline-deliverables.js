@@ -1,4 +1,4 @@
-export const formats = { single: '单选', multiple: '多选', short: '短文本', text: '长文本',
+export const formats = { confirm: '确认勾选', single: '单选', multiple: '多选', short: '短文本', text: '长文本',
   image: '图片', file: '文件', link: '链接', output: '命令输出' }
 
 export const choiceFormat = format => format === 'single' || format === 'multiple'

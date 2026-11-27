@@ -215,6 +215,7 @@ progress::-webkit-progress-value { background: var(--accent); }
 .inline-deliverable .choice:hover { border-color: #cdb9f1; background: #faf7ff; }
 .inline-deliverable .choice input { flex: none; margin: 0; width: 17px; height: 17px; padding: 0; border: 0; border-radius: 50%; background: none; accent-color: var(--accent); }
 .inline-deliverable .choice:has(input:checked) { border-color: #b79ae8; background: #f7f1ff; box-shadow: inset 0 0 0 1px #b79ae8; }
+.inline-deliverable .choice.confirm { width: fit-content; max-width: 100%; }
 .inline-deliverable .upload-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .inline-deliverable .file-label { color: #7b7090; font-size: 12.5px; }
 .deliverable-file:empty { display: none; }

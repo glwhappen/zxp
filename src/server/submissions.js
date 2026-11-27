@@ -53,6 +53,10 @@ async function allowedItem(db, user, stageId, itemKey, courseId) {
 }
 
 function inlineValue(item, input) {
+  if (item.format === 'confirm') {
+    if (input !== 'done') fail(400, '请勾选确认后再提交。')
+    return 'done'
+  }
   if (choiceFormat(item.format)) {
     const choices = item.format === 'single' ? [input] : input
     if (!Array.isArray(choices) || !choices.length || new Set(choices).size !== choices.length
