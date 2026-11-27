@@ -16,7 +16,11 @@ export async function readView(request, env, user, settings, path) {
     const db = env.DB
     const id = section === 'course' && identifier && identifier !== 'new'
       ? await resolveCourseId(db, identifier) : identifier
-    if (!section) return { type: 'explore', courses: await listCourses(db, user) }
+    if (!section) {
+      const catalog = await listCourses(db, user)
+      return { type: 'explore', courses: catalog.filter(course => !course.example),
+        examples: catalog.filter(course => course.example) }
+    }
     if ((section === 'owned' || section === 'learning') && !id) {
       const scope = section === 'owned' ? 'owned' : 'joined'
       return { type: 'shelf', scope, courses: user ? await listCourses(db, user, scope === 'owned' ? 'managed' : scope) : [] }

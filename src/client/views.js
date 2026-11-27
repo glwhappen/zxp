@@ -61,7 +61,7 @@ export function card(course, scope) {
   return `<a class="course-card" href="${coursePath(course)}" data-link>
     <div class="card-cover theme-${theme(course)}"><span class="cover-icon">${icon(topicIcon(course), 28)}</span><span class="cover-orbit"></span></div>
     <div class="card-content">
-      <div class="card-tag">${esc(course.category)}${labelBadges(course.labels)}${scope === 'owned' ? visibility(course.visibility) : ''}${scope === 'owned' && !course.owned ? '<span class="visibility">协作课程</span>' : ''}${course.moderated_at ? '<span class="visibility">已下架</span>' : ''}</div>
+      <div class="card-tag">${esc(course.category)}${course.example ? '<span class="visibility">示例</span>' : ''}${labelBadges(course.labels)}${scope === 'owned' ? visibility(course.visibility) : ''}${scope === 'owned' && !course.owned ? '<span class="visibility">协作课程</span>' : ''}${course.moderated_at ? '<span class="visibility">已下架</span>' : ''}</div>
       <h3>${esc(course.title)}</h3>
       <p>${esc(course.description)}</p>
       ${scope === 'joined' ? progress(course) : ''}
@@ -103,7 +103,7 @@ export function coursePage(course, user) {
     <section class="course-intro theme-${theme(course)}">
       <div class="cover-icon">${icon(topicIcon(course), 30)}</div>
       <div class="intro-main">
-        <div class="card-tag">${esc(course.category)}${labelBadges(course.labels)}${visibility(course.visibility)}${course.moderated_at ? '<span class="visibility">已下架</span>' : ''}</div>
+        <div class="card-tag">${esc(course.category)}${course.example ? '<span class="visibility">示例</span>' : ''}${labelBadges(course.labels)}${visibility(course.visibility)}${course.moderated_at ? '<span class="visibility">已下架</span>' : ''}</div>
         <h1>${esc(course.title)}</h1>
       </div>
       <div class="intro-actions">

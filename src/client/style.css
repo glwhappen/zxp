@@ -99,6 +99,7 @@ h1 { font-size: clamp(27px, 3.5vw, 36px); line-height: 1.27; letter-spacing: -.0
 .art-glint { color: #fff; position: absolute; filter: drop-shadow(0 2px 6px #8f56db); }
 .glint-a { top: 20%; right: 15%; }.glint-b { bottom: 17%; left: 18%; }
 .catalog { margin-top: 29px; }
+.example-catalog .section-head { margin-bottom: 14px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 h2 { font-size: 20px; font-weight: 790; letter-spacing: -.018em; }
 .subtle { color: var(--muted); font-size: 13px; font-weight: 400; }

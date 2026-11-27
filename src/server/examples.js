@@ -1,6 +1,7 @@
 import { statement } from './core.js'
+import { EXAMPLE_AUTHOR as AUTHOR } from '../shared.js'
+import { submissionMarker } from '../client/tutorial.js'
 
-const AUTHOR = 'workshop-examples'
 const AUTHOR_NAME = '知行谱'
 // [ID, 名称, 学习任务, 教程, 提交方式, 必填项]
 const stages = [
@@ -63,42 +64,63 @@ const courses = [
     ['writing-plan', 'writing-review'], { 'writing-review': ['writing-plan'] }],
 ]
 
-const seeded = new WeakSet()
+const seeded = new WeakMap()
 
-// 开启的提交方式必须在教程里占位，示例课程统一放在教程末尾。
-const withSubmissions = (tutorial, methods, task) => {
-  const prompt = String(task ?? '').replace(/[|\n}]/g, ' ').trim().slice(0, 80) || '完成这一关的练习'
-  const markers = methods.filter(method => method !== 'learned')
-    .map(method => `{{submit:${method}|${prompt}}}`)
-  return markers.length ? `${tutorial.trimEnd()}\n\n${markers.join('\n\n')}\n` : tutorial
+const exercises = {
+  'api-setup': [['确认客户端收到模型回复。', 'answer', '写下模型名称、测试消息和验证结果。'],
+    ['请遮挡密钥和其他账号信息。', 'screenshot', '上传遮挡密钥和账号信息后的测试截图。']],
+  'image-prompt': [['比较画面空间和信息量，记录提示词中最有效的变化。', 'answer', '写下两个镜头词与对比结论。'],
+    ['把两张图并排，检查画面差异是否符合你的预期。', 'screenshot', '上传两张图并排的对照截图。']],
+  'image-finish': [['修改相关描述并生成新版本。', 'screenshot', '上传初稿与新版本的对照图。'],
+    ['把提示词、生成设置和对比图放进同一个项目文件夹。', 'file', '上传包含提示词和对比图的作品文件。']],
+  'video-shots': [['为每个镜头写下景别、主体动作和画面时长。', 'answer', '每个镜头一行，写下动作和时长。'],
+    ['把三个镜头整理成一张分镜表。', 'file', '上传能独立打开的三镜头分镜表。']],
+  'video-cut': [['检查首尾画面、字幕、音量和转场，', 'screenshot', '上传能看出镜头排列顺序的截图。'],
+    ['再导出一个能播放的版本。', 'file', '可选：上传 10 MB 以内的短片。']],
+  'web-structure': [['明确页面标题、主要内容和导航。', 'answer', '写下标题、导航和主要内容分别负责什么。'],
+    ['确认页面可以按逻辑顺序阅读。', 'file', '上传已在本机浏览器打开验证的 HTML 文件。']],
+  'web-responsive': [['使用浏览器的响应式预览检查文字、图片和操作按钮。', 'screenshot', '交能同时看见文字和操作按钮的窄屏截图。'],
+    ['切回宽屏，确认内容宽度正常。', 'file', '可选：上传负责自适应布局的样式文件。']],
+  'writing-plan': [['校对检查事实与语气。', 'answer', '按顺序写下选题、提纲、撰写和校对各自的产出。']],
+  'writing-review': [['再写一句话说明改动理由。', 'answer', '写出修改前后各一句，并说明一个具体改动。'],
+    ['保留两次版本，方便复核。', 'file', '可选：上传包含原文与修订稿的文档。']],
 }
 
-export async function seedExamples(db) {
-  if (seeded.has(db)) return
-  const author = await statement(db, 'SELECT name FROM users WHERE id = ?', AUTHOR).first()
-  if (author) {
-    if (author.name !== AUTHOR_NAME) {
-      await statement(db, 'UPDATE users SET name = ? WHERE id = ?', AUTHOR_NAME, AUTHOR).run()
-    }
-    seeded.add(db)
-    return
+function withSubmissions(id, tutorial) {
+  for (const [step, kind, prompt] of exercises[id]) {
+    const exercise = step.replace(/，$/, '。') + '\n\n' + submissionMarker(kind, prompt)
+    tutorial = tutorial.includes(step) ? tutorial.replace(step, exercise + '\n\n') : tutorial.trimEnd() + '\n\n' + exercise
   }
-  const queries = [statement(db, 'INSERT OR IGNORE INTO users (id, name) VALUES (?, ?)', AUTHOR, AUTHOR_NAME)]
+  return tutorial.trimEnd() + '\n\n回顾每一步的结果，确认交付物能让别人复核，再标记学会。'
+}
+
+export function seedExamples(db) {
+  if (!seeded.has(db)) seeded.set(db, seedEmptyCatalog(db).catch(error => {
+    seeded.delete(db)
+    throw error
+  }))
+  return seeded.get(db)
+}
+
+async function seedEmptyCatalog(db) {
+  if (await statement(db, 'SELECT 1 FROM users WHERE id = ? UNION ALL SELECT 1 FROM courses LIMIT 1', AUTHOR).first()) return
+  const queries = [statement(db, `INSERT OR IGNORE INTO users (id, name)
+    SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM courses)`, AUTHOR, AUTHOR_NAME)]
   for (const [id, title, task, tutorial, methods, required] of stages) {
     queries.push(statement(db, `
       INSERT OR IGNORE INTO stages (id, owner_id, title, task, tutorial, methods, required)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `, id, AUTHOR, title, task, withSubmissions(tutorial, methods, task), JSON.stringify(methods), JSON.stringify(required)))
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE EXISTS (SELECT 1 FROM users WHERE id = ?2)
+    `, id, AUTHOR, title, task, withSubmissions(id, tutorial), JSON.stringify(methods), JSON.stringify(required)))
   }
   for (const [id, title, description, category, theme, stageIds, requires] of courses) {
     queries.push(statement(db, `
       INSERT OR IGNORE INTO courses (id, owner_id, title, description, category, theme, visibility)
-      VALUES (?, ?, ?, ?, ?, ?, 'public')
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, 'public' WHERE EXISTS (SELECT 1 FROM users WHERE id = ?2)
     `, id, AUTHOR, title, description, category, theme))
     stageIds.forEach((stageId, position) => queries.push(statement(db,
-      'INSERT OR IGNORE INTO course_stages (course_id, stage_id, position, requires) VALUES (?, ?, ?, ?)',
-      id, stageId, position, JSON.stringify(requires[stageId] ?? []))))
+      `INSERT OR IGNORE INTO course_stages (course_id, stage_id, position, requires)
+      SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM courses WHERE id = ?1 AND owner_id = ?5)`,
+      id, stageId, position, JSON.stringify(requires[stageId] ?? []), AUTHOR)))
   }
   await db.batch(queries)
-  seeded.add(db)
 }

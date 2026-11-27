@@ -234,22 +234,27 @@ function paintShell() {
   </div>`
 }
 
-function paintExplore(courses) {
-  const featured = courses.find(course => course.id === 'ai-image')
+function paintExplore(courses, examples) {
+  const featured = courses.find(course => course.labels.includes('featured') && !course.labels.includes('draft'))
   main.innerHTML = `${hero(featured, studyResume.read(state.user))}
     <section class="catalog" aria-labelledby="catalog-title">
       <div class="section-head"><h2 id="catalog-title" tabindex="-1">所有课程</h2><span class="subtle" data-course-count role="status"></span></div>
       <div class="filter-row" role="group" aria-label="按分类筛选">
-        ${['', ...categories.filter(category => courses.some(course => course.category === category))].map(category =>
+        ${['', ...categories.filter(category => [...courses, ...examples].some(course => course.category === category))].map(category =>
           button('category', esc(category || '全部'), 'filter', null,
             `aria-pressed="${state.category === category}" data-category="${esc(category)}"`)).join('')}
       </div><div data-results></div>
+    </section>
+    <section class="catalog example-catalog" data-examples hidden aria-labelledby="example-title">
+      <div class="section-head"><div><h2 id="example-title">新手示例</h2><p class="subtle">用来体验关卡和提交流程，不代表正式课程的深度。</p></div></div>
+      <div class="catalog-grid" data-example-results></div>
     </section>`
   paintResults(courses)
 }
 
 function paintResults(courses) {
   const result = filterCatalog(courses, state.category, state.query)
+  const examples = filterCatalog(state.current.examples, state.category, state.query)
   main.querySelectorAll('[data-category]').forEach(element => {
     element.setAttribute('aria-pressed', String(element.dataset.category === state.category))
   })
@@ -259,6 +264,8 @@ function paintResults(courses) {
     : courses.length ? `<div class="empty">${icon('search', 27)}<p>没有找到符合条件的课程。试试其他关键词或分类。</p>
       ${button('clear-course-filters', '清除筛选', 'btn')}</div>`
       : note('目前还没有公开课程。', 'book')
+  main.querySelector('[data-examples]').hidden = !examples.length
+  main.querySelector('[data-example-results]').innerHTML = examples.map(course => card(course, 'public')).join('')
 }
 
 function courseShelf(courses, scope) {
@@ -302,8 +309,8 @@ function paintView({ profile, view }, path) {
   paintShell()
   switch (view.type) {
     case 'explore':
-      state.current = { courses: view.courses }
-      paintExplore(view.courses)
+      state.current = { courses: view.courses, examples: view.examples }
+      paintExplore(view.courses, view.examples)
       break
     case 'shelf': courseShelf(view.courses, view.scope); break
     case 'library': stagesPage(view.stages); break

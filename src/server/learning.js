@@ -1,5 +1,5 @@
 import {
-  DELIVERABLE_FORMATS, enabledMethods, KINDS, kindLabels, METHODS, missingRequired, parseList, requiredMethods,
+  DELIVERABLE_FORMATS, EXAMPLE_AUTHOR, enabledMethods, KINDS, kindLabels, METHODS, missingRequired, parseList, requiredMethods,
 } from '../shared.js'
 import { choice, fail, field, requireUser, rows, statement } from './core.js'
 import { submissionSpecs, tutorialFields } from '../client/tutorial.js'
@@ -23,13 +23,13 @@ const VISIBILITY = ['private', 'public']
 const maxStages = 50
 
 function bools(item) {
-  return { ...item, owned: Boolean(item.owned), canEdit: Boolean(item.canEdit), joined: Boolean(item.joined) }
+  return { ...item, example: Boolean(item.example), owned: Boolean(item.owned), canEdit: Boolean(item.canEdit), joined: Boolean(item.joined) }
 }
 
 const courseSelect = `
   SELECT c.id, c.alias, c.title, c.description, c.category, c.theme, c.visibility, u.name AS author,
     c.owner_id = ?1 AS owned, ${editableCourse('?1')} AS canEdit, c.edit_mode, c.revision, c.updated_at, c.moderated_at,
-    c.labels,
+    c.labels, c.owner_id = '${EXAMPLE_AUTHOR}' AS example,
     EXISTS(SELECT 1 FROM enrollments e WHERE e.course_id = c.id AND e.user_id = ?1) AS joined,
     (SELECT COUNT(*) FROM course_stages cs WHERE cs.course_id = c.id) AS stageCount,
     (SELECT COUNT(*) FROM course_stages cs JOIN progress p ON p.stage_id = cs.stage_id

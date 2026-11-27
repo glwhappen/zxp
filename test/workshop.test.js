@@ -11,7 +11,7 @@ import { after, before, test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { buildSite } from '../scripts/build.mjs'
-import { widgetMarker } from '../src/client/tutorial.js'
+import { layoutTutorial, widgetMarker } from '../src/client/tutorial.js'
 import { deliverableMarker } from '../src/client/inline-deliverables.js'
 
 const wrangler = resolve('node_modules/wrangler/bin/wrangler.js')
@@ -138,6 +138,26 @@ async function register(username) {
   assert.equal(res.status, 200, res.ok ? '' : (await res.text()) + '\n' + workerLog.slice(-2000))
   return res.headers.get('Set-Cookie').split(';')[0]
 }
+
+test('新库示例与正式探索目录分开，每个提交点后还有练习步骤或回顾', async () => {
+  const catalog = (await data('/api/view?path=%2F')).view
+  assert.deepEqual(catalog.courses, [])
+  assert.deepEqual(catalog.examples.map(course => course.id).sort(), ['ai-image', 'ai-video', 'ai-writing', 'web-basics'])
+  const seen = new Set()
+  for (const example of catalog.examples) {
+    assert.equal(example.example, true)
+    const course = await data('/api/courses/' + example.id)
+    for (const entry of course.stages) {
+      if (seen.has(entry.id)) continue
+      seen.add(entry.id)
+      const stage = await data('/api/stages/' + entry.id)
+      const { blocks, remaining } = layoutTutorial(stage.tutorial, stage.methods.filter(kind => kind !== 'learned'))
+      assert.equal(remaining.length, 0, entry.id)
+      assert.ok(blocks.at(-1).html?.includes('回顾每一步'), entry.id)
+      assert.ok(blocks.some((block, index) => block.kind && blocks[index + 1]?.html), entry.id)
+    }
+  }
+})
 
 test('八种行内交付物独立保存，必填项计入进度，两张图片保持独立', async () => {
   const owner = await register('deliverable-block-author')

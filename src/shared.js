@@ -2,6 +2,7 @@
 export const KINDS = ['answer', 'screenshot', 'file']
 export const METHODS = ['learned', ...KINDS]
 export const LABELS = { learned: '学会了', answer: '文本答案', screenshot: '截图上传', file: '文件上传' }
+export const EXAMPLE_AUTHOR = 'workshop-examples'
 export const DELIVERABLE_FORMATS = { text: '文本', file: '文件', output: '命令输出', link: '链接' }
 
 export function parseList(value) {
