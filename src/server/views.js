@@ -5,6 +5,7 @@ import { prerequisiteChoices } from './prerequisites.js'
 import { listWishes, wishDetail } from './wishes.js'
 import { resolveCourseId, resolveCourseStageId } from './course-access.js'
 import { learnerProfile } from './learner-profile.js'
+import { discoverableCourses } from './discovery-quality.js'
 
 export async function profileFor(db, user, settings) {
   return { user: await learnerProfile(db, user), hosted: SITES_HOSTED, login: { methods: settings.methods, oidcLabel: settings.oidcLabel } }
@@ -19,8 +20,8 @@ export async function readView(request, env, user, settings, path) {
       ? await resolveCourseId(db, identifier) : identifier
     if (!section) {
       const catalog = await listCourses(db, user)
-      return { type: 'explore', courses: catalog.filter(course => !course.example),
-        examples: catalog.filter(course => course.example) }
+      return { type: 'explore', courses: await discoverableCourses(db, catalog),
+        examples: catalog.filter(course => course.example && !course.labels.includes('draft')) }
     }
     if ((section === 'owned' || section === 'learning') && !id) {
       const scope = section === 'owned' ? 'owned' : 'joined'

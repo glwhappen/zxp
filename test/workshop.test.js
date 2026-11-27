@@ -159,6 +159,29 @@ test('新库示例与正式探索目录分开，每个提交点后还有练习�
   }
 })
 
+test('探索只收录达标的非编写中课程，并按课内讲义判断，不改公开直链', async () => {
+  const owner = await register('discovery-quality-author')
+  const marker = deliverableMarker({ key: 'proof', name: '验收记录', format: 'short', prompt: '写下检查结果', acceptance: '有检查结果', required: true })
+  const prose = '练习过程记录'.repeat(140)
+  const create = (title, tutorial, labels = []) => data('/api/courses', { method: 'POST', cookie: owner, json: {
+    title, labels, visibility: 'public', stageIds: ['one'],
+    newStages: [{ clientId: 'one', title: '一关', task: '完成检查', tutorial }],
+  } }, 201)
+  const good = await create('达标课程', prose + '\n\n' + marker)
+  const draft = await create('编写中课程', prose + '\n\n' + marker, ['draft'])
+  const short = await create('正文太短', '简短正文。\n\n' + marker)
+  const noWork = await create('没有交付物', prose)
+  const list = async () => (await data('/api/view?path=%2F')).view.courses.map(course => course.id)
+  assert.deepEqual(await list(), [good.id])
+  for (const course of [draft, short, noWork]) {
+    assert.equal((await data('/api/courses/' + course.id)).visibility, 'public')
+  }
+  await data('/api/courses/' + good.id + '/stages/' + good.stages[0].id, { method: 'PUT', cookie: owner, json: {
+    title: '一关', task: '完成检查', tutorial: '临时删减。\n\n' + marker, expectedRevision: good.revision,
+  } })
+  assert.deepEqual(await list(), [])
+})
+
 test('教程图片遵循关卡可见性、校验大小格式，并清理移除关卡的孤儿', async () => {
   const [owner, stranger] = await Promise.all(['tutorial-image-owner', 'tutorial-image-visitor'].map(register))
   const course = await data('/api/courses', { method: 'POST', cookie: owner, json: {

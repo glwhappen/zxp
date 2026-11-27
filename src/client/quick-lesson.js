@@ -3,6 +3,7 @@ import { tutorialTokens, submissionMarker, widgetMarker } from './tutorial.js'
 import { button, esc, lessonWidget, markdownBlock, methods, renderLessonMarkdown } from './views.js'
 import { icon } from './icons.js'
 import { formats } from './inline-deliverables.js'
+import { lessonQualityMessage } from './lesson-quality.js'
 
 export function lessonBlocks(tutorial) {
   const blocks = []
@@ -145,6 +146,8 @@ export function quickBlock(block, editor, index) {
 }
 
 export function quickLesson(editor) {
+  const payload = lessonPayload(editor)
+  const warning = lessonQualityMessage(payload.tutorial, payload.methods)
   return `<div class="quick-toolbar">
     <div><strong>快速编辑</strong><span data-quick-save role="status">已保存</span></div>
     <div class="inline-actions">
@@ -161,6 +164,7 @@ export function quickLesson(editor) {
       <small class="subtle">同一课程内不能重复，2–60 个英文字母、数字或短横线。</small></label>
     <label>学习任务<textarea data-quick-task maxlength="5000" rows="2">${esc(editor.task)}</textarea></label>
     <p class="subtle">连续文字一起编辑，支持所见即所得和 Markdown。可在光标处插入提问或提交框，修改会自动保存。</p>
+    <p class="quality-warning" data-quality-warning${warning ? '' : ' hidden'}>${esc(warning)}</p>
   </header>
   <div class="quick-blocks" data-quick-blocks>${editor.blocks.map((block, index) => quickBlock(block, editor, index)).join('')}</div>
   <div class="quick-add lesson-panel">

@@ -5,6 +5,7 @@ import { icon } from './icons.js'
 import { courseStart, lessonNeighbors } from './lesson-navigation.js'
 import { contentWidget, inlineDeliverables, layoutTutorial, submissionKinds } from './tutorial.js'
 import { choiceFormat, fileFormat, formats } from './inline-deliverables.js'
+import { lessonQualityMessage } from './lesson-quality.js'
 
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
@@ -571,6 +572,7 @@ export function courseEditor(editor) {
         ${!item.id || item.owned ? button('pick-stage', '引用已有', 'btn', 'link') : ''}${button('new-stage', '新建关卡', 'btn', 'plus')}
       </div></div>
       <div data-picked-stages>${pickedStages(editor)}</div>
+      <p class="subtle">编写中的课程不进入探索。正式课程每关至少需要 800 字正文和一个可提交的交付物，未达标仍可保存。</p>
       <p class="subtle">用上移和下移调整顺序。前置关卡必须排在依赖它的关卡之前。</p>
       <p class="subtle">同一个关卡可以出现在多门课里。关卡没有单独的可见性：课程公开后，课程里的关卡就跟着公开。</p>
       <div class="form-error" role="alert" hidden></div><div class="submit-row"><button class="btn primary">${item.id ? '保存一个版本' : '创建课程'}</button></div>
@@ -579,6 +581,7 @@ export function courseEditor(editor) {
 
 export function stageEditor(stage, mode = 'stage') {
   const lesson = mode === 'course-lesson'
+  const warning = lessonQualityMessage(stage?.tutorial, stage?.methods)
   return `<form data-form="${mode}" data-id="${esc(stage?.id)}">
     <label>关卡名称<input name="title" required maxlength="100" value="${esc(stage?.title)}"></label>
     ${mode !== 'stage' ? `<label><span class="field-label">步骤别名 <span class="subtle">选填</span></span>
@@ -592,6 +595,7 @@ export function stageEditor(stage, mode = 'stage') {
       <label>验收方式<textarea name="deliverableAcceptance" maxlength="3000" rows="3" placeholder="写下检查步骤、可运行的命令或期望结果">${esc(stage?.deliverable?.acceptance)}</textarea></label>
       <p class="subtle">填写名称和验收方式后，学习者就能在关卡看到交付要求。清空两项可移除。</p></fieldset>`}
     <label><span class="field-label">教程 <span class="subtle">支持 Markdown</span></span><textarea name="tutorial" rows="6" maxlength="35000" placeholder="练习步骤、示例和参考链接">${esc(stage?.tutorial)}</textarea></label>
+    <p class="quality-warning" data-quality-warning${warning ? '' : ' hidden'}>${esc(warning)}</p>
     ${stage?.id && (mode === 'stage' || lesson) ? `<fieldset class="deliverable-editor">
       <legend>插入图片</legend>
       <label>本地图片（最多 5 MB）<input type="file" data-lesson-image accept="image/png,image/jpeg,image/gif,image/webp"></label>

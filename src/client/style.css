@@ -100,6 +100,7 @@ h1 { font-size: clamp(27px, 3.5vw, 36px); line-height: 1.27; letter-spacing: -.0
 .glint-a { top: 20%; right: 15%; }.glint-b { bottom: 17%; left: 18%; }
 .catalog { margin-top: 29px; }
 .example-catalog .section-head { margin-bottom: 14px; }
+.quality-warning { border-left: 3px solid #dba04b; padding: 7px 10px; color: #744510; background: #fff8e9; font-size: 13px; }
 .learner-shelf-group { margin-bottom: 12px; }
 .learner-groups { color: var(--accent-dark); }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }

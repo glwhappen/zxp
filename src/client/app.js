@@ -6,6 +6,7 @@ import { filterCatalog } from './course-catalog.js'
 import { courseStart, lessonNeighbors } from './lesson-navigation.js'
 import { createStudyResume } from './study-resume.js'
 import { moveCourseStage } from './stage-order.js'
+import { lessonQualityMessage } from './lesson-quality.js'
 import { mountCourseAliasCheck } from './course-alias-check.js'
 import { lessonBlocks, lessonPayload, lessonReferences, mergeTextBlocks, quickBlock, quickFieldPreview, quickLesson, updateBlock } from './quick-lesson.js'
 import { captureScreenshot, pasteScreenshot } from './screen-capture.js'
@@ -259,7 +260,7 @@ function paintExplore(courses, examples) {
   const featured = courses.find(course => course.labels.includes('featured') && !course.labels.includes('draft'))
   main.innerHTML = `${hero(featured, studyResume.read(state.user))}
     <section class="catalog" aria-labelledby="catalog-title">
-      <div class="section-head"><h2 id="catalog-title" tabindex="-1">所有课程</h2><span class="subtle" data-course-count role="status"></span></div>
+      <div class="section-head"><h2 id="catalog-title" tabindex="-1">正式课程</h2><span class="subtle" data-course-count role="status"></span></div>
       <div class="filter-row" role="group" aria-label="按分类筛选">
         ${['', ...categories.filter(category => [...courses, ...examples].some(course => course.category === category))].map(category =>
           button('category', esc(category || '全部'), 'filter', null,
@@ -284,7 +285,8 @@ function paintResults(courses) {
     ? '<div class="catalog-grid">' + result.map(course => card(course, 'public')).join('') + '</div>'
     : courses.length ? `<div class="empty">${icon('search', 27)}<p>没有找到符合条件的课程。试试其他关键词或分类。</p>
       ${button('clear-course-filters', '清除筛选', 'btn')}</div>`
-      : note('目前还没有公开课程。', 'book')
+      : note(state.current.examples.length ? '暂没有达到展示标准的正式课程。可以先体验下方的新手示例。'
+        : '暂没有达到展示标准的正式课程。', 'book')
   main.querySelector('[data-examples]').hidden = !examples.length
   main.querySelector('[data-example-results]').innerHTML = examples.map(course => card(course, 'public')).join('')
 }
@@ -628,6 +630,7 @@ function mountCourseEditor(course, available, prerequisiteChoices = []) {
 }
 
 function queueCourseDraft(form = main.querySelector('[data-form="course"]')) {
+  checkLessonQuality(form)
   const editor = state.editor
   if (!editor?.autosave || !form) return
   if (form.dataset.form === 'course') editor.autosave.queue('course', courseDraft(editor, form))
@@ -700,7 +703,22 @@ async function startQuickLesson() {
 
 function queueQuickLesson() {
   const editor = state.quick
-  if (editor) editor.autosave.queue('lesson', lessonPayload(editor))
+  if (!editor) return
+  const payload = lessonPayload(editor)
+  const warning = main.querySelector('[data-quality-warning]')
+  warning.textContent = lessonQualityMessage(payload.tutorial, payload.methods)
+  warning.hidden = !warning.textContent
+  fitQuickToolbar()
+  editor.autosave.queue('lesson', payload)
+}
+
+function checkLessonQuality(form) {
+  const warning = form?.querySelector('[data-quality-warning]')
+  if (!warning) return ''
+  const methods = form.dataset.form === 'course-lesson' ? state.editor?.lastLesson?.methods : new FormData(form).getAll('methods')
+  warning.textContent = lessonQualityMessage(form.elements.tutorial.value, methods)
+  warning.hidden = !warning.textContent
+  return warning.textContent
 }
 
 function paintQuickBlocks() {
@@ -1635,10 +1653,15 @@ async function handleForm(form) {
       announce('课程已创建。')
       break
     }
-    case 'course-lesson':
+    case 'course-lesson': {
+      const warning = checkLessonQuality(form)
       queueCourseDraft(form)
-      if (await state.editor.autosave.flush() && dialog.contains(form)) dialog.close()
+      if (await state.editor.autosave.flush() && dialog.contains(form)) {
+        dialog.close()
+        if (warning) announce('讲义已保存。' + warning)
+      }
       break
+    }
     case 'course-draft-stage': {
       const editor = state.editor
       const id = form.dataset.id || crypto.randomUUID()
@@ -1650,7 +1673,9 @@ async function handleForm(form) {
       }
       editor.newStages.set(id, stage)
       paintPicked()
+      const warning = checkLessonQuality(form)
       dialog.close()
+      if (warning) announce('关卡已加入草稿。' + warning)
       break
     }
     case 'course-new-stage': {
@@ -1665,7 +1690,7 @@ async function handleForm(form) {
         editor.autosave.remember('course', courseDraft(editor, main.querySelector('[data-form="course"]')))
         dialog.close()
       }
-      announce('课程关卡已创建。')
+      announce('课程关卡已创建。' + checkLessonQuality(form))
       break
     }
     case 'course-sharing': {
@@ -1717,7 +1742,7 @@ async function handleForm(form) {
         else available[index] = saved
         paintPicked()
       }
-      announce('关卡已保存。')
+      announce('关卡已保存。' + checkLessonQuality(form))
       break
     }
     case 'submission-review': {
@@ -1953,7 +1978,10 @@ function handleInput(event) {
     const requirement = state.editor.prerequisites.find(item => item.courseId === input.dataset.id)
     requirement.mode = input.value
   }
-  if (!event.isComposing && ['course', 'course-lesson'].includes(input.form?.dataset.form)) queueCourseDraft(input.form)
+  if (!event.isComposing) {
+    if (['course', 'course-lesson'].includes(input.form?.dataset.form)) queueCourseDraft(input.form)
+    else if (input.matches('textarea[name="tutorial"], input[name="methods"]')) checkLessonQuality(input.form)
+  }
   if (input.matches('[data-form="course-sharing"] select[name="mode"]')) {
     dialog.querySelector('[data-collaborator-picker]').hidden = input.value !== 'shared'
     dialog.querySelector('[data-public-sharing-note]').hidden = input.value !== 'public'
