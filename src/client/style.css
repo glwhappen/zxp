@@ -73,10 +73,12 @@ h1 { font-size: clamp(27px, 3.5vw, 36px); line-height: 1.27; letter-spacing: -.0
 .hero { display: flex; align-items: stretch; min-height: 276px; border-radius: 21px; isolation: isolate; position: relative; overflow: hidden; background: linear-gradient(107deg, #f0e9ff 5%, #ede3ff 48%, #decaff 100%); border: 1px solid #e7d8ff; }
 .hero-copy { flex: 1; align-self: center; z-index: 2; padding: 32px 38px; }
 .hero-label { display: inline-flex; gap: 6px; align-items: center; color: #5428a9; background: #fff9; border: 1px solid #fff9; border-radius: 24px; padding: 5px 11px; font-size: 12px; font-weight: 780; margin-bottom: 13px; }
-.hero h2 { font-size: clamp(29px, 4vw, 42px); line-height: 1.2; letter-spacing: -.045em; color: #2e1957; font-weight: 850; }
+.hero h1 { font-size: clamp(27px, 4vw, 42px); line-height: 1.2; letter-spacing: -.045em; color: #2e1957; font-weight: 850; }
 .hero p { margin: 12px 0 21px; color: #514268; font-size: 15px; }
 .hero .primary { min-height: 43px; padding: 0 16px; }
-.hero-meta { display: inline-flex; align-items: center; gap: 5px; color: #5b4877; font-size: 12px; margin-left: 13px; white-space: nowrap; }
+.hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.hero-meta { color: #5b4877; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+#catalog-title { scroll-margin-top: 85px; }
 .hero-visual { position: relative; width: 43%; min-width: 285px; overflow: hidden; }
 .hero-grid { position: absolute; inset: 0; opacity: .38; background-image: linear-gradient(#fff9 1px, transparent 1px), linear-gradient(90deg, #fff9 1px, transparent 1px); background-size: 29px 29px; mask-image: linear-gradient(90deg, transparent, #000 35%, #000); }
 .hero-halo { position: absolute; inset: -28% -5%; background: radial-gradient(ellipse at 58% 53%, #b897ff88, transparent 58%); }
@@ -113,7 +115,11 @@ h2 { font-size: 20px; font-weight: 790; letter-spacing: -.018em; }
 .card-content { padding: 15px 17px 0; display: flex; flex-direction: column; flex: 1; }
 .card-tag { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: #6a47ad; font-weight: 730; font-size: 12px; }
 .card-content h3 { font-size: 17px; line-height: 1.4; margin: 6px 0; }
-.card-content p { color: var(--muted); font-size: 13px; margin-bottom: 13px; line-height: 1.65; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.card-content h3 { overflow-wrap: anywhere; }
+.card-content p { color: var(--muted); font-size: 13px; margin-bottom: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.card-details { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: auto 0 8px; color: var(--muted); font-size: 12px; }
+.card-details strong { color: var(--accent-dark); }
+.card-details + .card-footer { margin-top: 0; }
 .card-footer { border-top: 1px solid var(--line); display: flex; align-items: center; gap: 12px; min-height: 42px; margin-top: auto; color: #655d75; font-size: 11px; font-weight: 590; }
 .card-footer span, .intro-meta span { display: inline-flex; align-items: center; gap: 4px; }
 .card-footer > svg { margin-left: auto; color: var(--accent); }
@@ -561,7 +567,6 @@ legend { font-size: 13px; font-weight: 670; color: #473a58; }
   .hero-copy { max-width: 100%; padding: 22px 17px; }
   .hero-copy p { max-width: 76%; font-size: 13px; }
   .hero-visual { position: absolute; width: 43%; inset: 0 0 0 auto; min-width: 120px; opacity: .48; }
-  .hero-meta { margin-left: 6px; }
   .stage-grid { grid-template-columns: 1fr; }
   .course-intro { grid-template-columns: 48px minmax(0, 1fr); grid-template-areas: "icon heading" "description description" "meta meta" "actions actions"; padding: 18px; gap: 16px 12px; }
   .course-intro > .cover-icon { width: 48px; height: 48px; }

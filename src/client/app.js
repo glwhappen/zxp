@@ -2,6 +2,7 @@ import { icon } from './icons.js'
 import { adminPage, providerNames } from './admin.js'
 import { createViewCache } from './view-cache.js'
 import { createCourseAutosave } from './course-autosave.js'
+import { filterCatalog } from './course-catalog.js'
 import { mountCourseAliasCheck } from './course-alias-check.js'
 import { lessonBlocks, lessonPayload, lessonReferences, mergeTextBlocks, quickBlock, quickFieldPreview, quickLesson, updateBlock } from './quick-lesson.js'
 import { captureScreenshot, pasteScreenshot } from './screen-capture.js'
@@ -227,29 +228,29 @@ function paintShell() {
 
 function paintExplore(courses) {
   const featured = courses.find(course => course.id === 'ai-image')
-  main.innerHTML = `<div class="page-heading"><h1>探索课程</h1><p>选一项想学的技能，跟着实战关卡一步步练习。</p></div>
-    ${featured ? hero(featured) : ''}
+  main.innerHTML = `${hero(featured)}
     <section class="catalog" aria-labelledby="catalog-title">
-      <div class="section-head"><h2 id="catalog-title">所有课程</h2><span class="subtle" data-course-count></span></div>
+      <div class="section-head"><h2 id="catalog-title" tabindex="-1">所有课程</h2><span class="subtle" data-course-count role="status"></span></div>
       <div class="filter-row" role="group" aria-label="按分类筛选">
         ${['', ...categories.filter(category => courses.some(course => course.category === category))].map(category =>
           button('category', esc(category || '全部'), 'filter', null,
             `aria-pressed="${state.category === category}" data-category="${esc(category)}"`)).join('')}
       </div><div data-results></div>
     </section>`
-  const feature = main.querySelector('.hero')
-  if (feature) feature.hidden = Boolean(state.query)
   paintResults(courses)
 }
 
 function paintResults(courses) {
-  const query = state.query.trim().toLowerCase()
-  const result = courses.filter(course => (!state.category || course.category === state.category)
-    && (!query || [course.title, course.description, course.category].some(value => value.toLowerCase().includes(query))))
+  const result = filterCatalog(courses, state.category, state.query)
+  main.querySelectorAll('[data-category]').forEach(element => {
+    element.setAttribute('aria-pressed', String(element.dataset.category === state.category))
+  })
   main.querySelector('[data-course-count]').textContent = `${result.length} 门课程`
   main.querySelector('[data-results]').innerHTML = result.length
     ? '<div class="catalog-grid">' + result.map(course => card(course, 'public')).join('') + '</div>'
-    : note('没有找到符合条件的课程。', 'search')
+    : courses.length ? `<div class="empty">${icon('search', 27)}<p>没有找到符合条件的课程。试试其他关键词或分类。</p>
+      ${button('clear-course-filters', '清除筛选', 'btn')}</div>`
+      : note('目前还没有公开课程。', 'book')
 }
 
 function courseShelf(courses, scope) {
@@ -1195,11 +1196,17 @@ async function handleAction(control) {
     }
     case 'category':
       state.category = control.dataset.category
-      main.querySelectorAll('[data-category]').forEach(element => {
-        element.setAttribute('aria-pressed', String(element === control))
-      })
       paintResults(state.current.courses)
       break
+    case 'clear-course-filters': {
+      state.query = ''
+      state.category = ''
+      const search = topbar.querySelector('.search-box input')
+      search.value = ''
+      paintResults(state.current.courses)
+      search.focus()
+      break
+    }
     case 'create-course':
       if (requireLogin()) await navigate('/course/new', true)
       break
@@ -1430,9 +1437,10 @@ async function handleForm(form) {
     }
     case 'search':
       state.query = body.query
-      state.category = ''
-      if (state.path !== '/') await navigate('/', true)
-      else paintExplore(state.current.courses)
+      if (state.path !== '/' || !state.current?.courses) {
+        state.category = ''
+        await navigate('/', true)
+      } else paintResults(state.current.courses)
       break
     case 'auth': {
       await api('auth/' + form.dataset.mode, { method: 'POST', body })
@@ -1780,8 +1788,6 @@ function handleInput(event) {
   }
   if (input.matches('.search-box input') && state.path === '/' && state.current?.courses) {
     state.query = input.value
-    const feature = main.querySelector('.hero')
-    if (feature) feature.hidden = Boolean(state.query)
     paintResults(state.current.courses)
   }
 }

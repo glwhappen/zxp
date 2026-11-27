@@ -53,6 +53,9 @@ export function progress(course) {
 }
 
 export function card(course, scope) {
+  const updated = course.updated_at?.slice(0, 10)
+  const learning = course.stageCount > 0 && course.completedCount === course.stageCount ? '已学完'
+    : course.completedCount || course.joined ? `已学 ${course.completedCount} / ${course.stageCount} 关` : ''
   return `<a class="course-card" href="${coursePath(course)}" data-link>
     <div class="card-cover theme-${theme(course)}"><span class="cover-icon">${icon(topicIcon(course), 28)}</span><span class="cover-orbit"></span></div>
     <div class="card-content">
@@ -60,6 +63,9 @@ export function card(course, scope) {
       <h3>${esc(course.title)}</h3>
       <p>${esc(course.description)}</p>
       ${scope === 'joined' ? progress(course) : ''}
+      ${scope === 'public' && (updated || learning) ? `<div class="card-details">
+        ${updated ? `<time datetime="${esc(updated)}">更新于 ${esc(updated)}</time>` : ''}
+        ${learning ? `<strong>${learning}</strong>` : ''}</div>` : ''}
       <div class="card-footer"><span>${icon('layers', 15)} ${course.stageCount} 个关卡</span><span>${icon('users', 15)} ${course.learnerCount} 人学习</span>${icon('arrow', 16)}</div>
     </div></a>`
 }
@@ -67,10 +73,10 @@ export function card(course, scope) {
 export function hero(course) {
   return `<section class="hero">
     <div class="hero-copy">
-      <div class="hero-label">${icon('spark', 16)} 推荐课程</div>
-      <h2>${esc(course.title)}</h2><p>${esc(course.description)}</p>
-      <a class="btn primary" href="${coursePath(course)}" data-link>开始学习 ${icon('arrow', 17)}</a>
-      <span class="hero-meta">${icon('layers', 16)} ${course.stageCount} 个实战关卡</span>
+      <div class="hero-label">${icon('spark', 16)} 知行谱</div>
+      <h1>用实战关卡学新技能</h1><p>选一门课程，跟着讲义动手做，提交练习并记录每一关的进度。</p>
+      <div class="hero-actions"><a class="btn primary" href="#catalog-title">浏览课程 ${icon('arrow', 17)}</a>
+        ${course ? link(coursePath(course), '推荐：' + esc(course.title), 'hero-meta') : ''}</div>
     </div>
     <div class="hero-visual" aria-hidden="true">
       <div class="hero-grid"></div><div class="hero-halo"></div>
