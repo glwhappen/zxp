@@ -12,6 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { buildSite } from '../scripts/build.mjs'
 import { widgetMarker } from '../src/client/tutorial.js'
+import { deliverableMarker } from '../src/client/inline-deliverables.js'
 
 const wrangler = resolve('node_modules/wrangler/bin/wrangler.js')
 const config = resolve('wrangler.jsonc')
@@ -137,6 +138,49 @@ async function register(username) {
   assert.equal(res.status, 200, res.ok ? '' : (await res.text()) + '\n' + workerLog.slice(-2000))
   return res.headers.get('Set-Cookie').split(';')[0]
 }
+
+test('八种行内交付物独立保存，必填项计入进度，两张图片保持独立', async () => {
+  const owner = await register('deliverable-block-author')
+  const learner = await register('deliverable-block-learner')
+  const items = [
+    ['first-image', 'image'], ['choice', 'single'], ['multi', 'multiple'], ['short', 'short'],
+    ['long', 'text'], ['second-image', 'image'], ['file', 'file'], ['link', 'link'], ['output', 'output'],
+  ].map(([key, format]) => ({ key, format, name: key, prompt: '完成这一步', required: true, acceptance: '核对结果',
+    ...(['single', 'multiple'].includes(format) ? { options: ['甲', '乙'] } : {}) }))
+  const form = { title: '行内交付练习', visibility: 'public', stageIds: ['draft'], newStages: [{
+    clientId: 'draft', title: '练习关', task: '逐步提交', tutorial: items.map(item =>
+      '处理 ' + item.name + '\n\n' + deliverableMarker(item)).join('\n\n') + '\n\n课程结束。',
+  }] }
+  const course = await data('/api/courses', { method: 'POST', cookie: owner, json: form }, 201)
+  const stagePath = '/api/stages/' + course.stages[0].id
+  const deliverablePath = stagePath + '/deliverables/'
+  const done = () => data(stagePath + '/learned', { method: 'PUT', cookie: learner, json: { learned: true, courseId: course.id } }, 409)
+  const submit = (key, value, status = 200) => data(deliverablePath + key, {
+    method: 'PUT', cookie: learner, json: { courseId: course.id, value },
+  }, status)
+  await done()
+  await submit('choice', '丙', 400)
+  await submit('link', 'javascript:void(0)', 400)
+  await submit('unknown', '文字', 404)
+  for (const [key, value] of Object.entries({
+    choice: '甲', multi: ['甲', '乙'], short: '一句话', long: '一段文字\n下一行', link: 'https://example.com', output: 'ok',
+  })) await submit(key, value)
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jNv8AAAAASUVORK5CYII=', 'base64')
+  for (const [key, body] of [['first-image', png], ['file', '证据']]) {
+    await data(deliverablePath + key + '?filename=' + key + '&courseId=' + course.id, { method: 'PUT', cookie: learner, body })
+  }
+  await done()
+  const saved = await data(deliverablePath + 'second-image?filename=second.png&courseId=' + course.id, {
+    method: 'PUT', cookie: learner, body: png,
+  })
+  assert.deepEqual(saved.missingInline, [])
+  assert.equal(saved.inlineSubmissions.length, 9)
+  assert.notEqual(saved.inlineSubmissions.find(item => item.item_key === 'first-image').eventId,
+    saved.inlineSubmissions.find(item => item.item_key === 'second-image').eventId)
+  assert.equal(saved.timeline[0].item_key, 'second-image')
+  assert.equal((await data(stagePath + '/learned', { method: 'PUT', cookie: learner, json: { learned: true, courseId: course.id } })).learned, true)
+  assert.equal((await data('/api/courses/' + course.id, { cookie: learner })).completedCount, 1)
+})
 
 test('交付物随关卡提供，旧更新不清除，私有课程不泄露', async () => {
   const owner = await register('deliverable-owner')

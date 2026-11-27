@@ -5,6 +5,7 @@ import { choice, fail, field, requireUser, rows, statement } from './core.js'
 import { submissionSpecs, tutorialFields } from '../client/tutorial.js'
 import { listNotes } from './notes.js'
 import { submissionTimeline } from './submission-history.js'
+import { inlineMissing, inlineMissingItems, readInlineRequirements } from './inline-requirements.js'
 import { ADMIN_LABELS, COURSE_LABELS, courseLabelKeys } from '../shared.js'
 import { commitCourse, courseAlias, editableCourse, expectEditor, expectRevision, guardCourse, publicCourse, readableCourse, sharedCourse, stageAlias } from './course-access.js'
 import { checkpoint } from './course-history.js'
@@ -35,6 +36,7 @@ const courseSelect = `
       JOIN stages s ON s.id = cs.stage_id
       LEFT JOIN course_stage_content l ON l.course_id = cs.course_id AND l.stage_id = cs.stage_id
       WHERE cs.course_id = c.id AND p.user_id = ?1
+      AND NOT ${inlineMissing('?1')}
       AND NOT EXISTS (SELECT 1 FROM json_each(COALESCE(l.required, s.required)) r WHERE NOT EXISTS (
         SELECT 1 FROM submissions sub WHERE sub.stage_id = cs.stage_id AND sub.user_id = ?1 AND sub.kind = r.value))
       AND NOT EXISTS (SELECT 1 FROM json_each(COALESCE(l.required_fields, '[]')) r WHERE NOT EXISTS (
@@ -66,6 +68,7 @@ export async function courseDetail(db, user, courseId) {
       SELECT s.id, cs.alias, COALESCE(l.title, s.title) AS title, COALESCE(l.task, s.task) AS task,
         COALESCE(l.methods, s.methods) AS methods, COALESCE(l.required, s.required) AS required,
         COALESCE(l.required_fields, '[]') AS required_fields, cs.requires,
+        ${inlineMissing('?1')} AS missing_inline,
         EXISTS(SELECT 1 FROM progress p WHERE p.stage_id = s.id AND p.user_id = ?1) AS marked,
         (SELECT json_group_array(kind) FROM submissions sub WHERE sub.stage_id = s.id AND sub.user_id = ?1) AS submitted,
         (SELECT json_group_array(field) FROM stage_answers a WHERE a.stage_id = s.id AND a.user_id = ?1 AND trim(a.value) <> '') AS answered
@@ -96,7 +99,8 @@ export async function courseDetail(db, user, courseId) {
       missing,
       requiredFields, missingFields,
       requires: parseList(entry.requires).filter(dependency => known.has(dependency)),
-      learned: Boolean(entry.marked) && !missing.length && !missingFields.length,
+      learned: Boolean(entry.marked) && !missing.length && !missingFields.length && !entry.missing_inline,
+      missingInline: Boolean(entry.missing_inline),
     }
   })
   const byId = new Map(stages.map(stage => [stage.id, stage]))
@@ -141,7 +145,8 @@ function stageQuery(db, user, stageId, courseId) {
       SELECT s.id, cs.alias, COALESCE(l.title, s.title) AS title, COALESCE(l.task, s.task) AS task,
         COALESCE(l.tutorial, s.tutorial) AS tutorial, s.deliverable,
         COALESCE(l.methods, s.methods) AS methods, COALESCE(l.required, s.required) AS required,
-        COALESCE(l.required_fields, '[]') AS required_fields, s.owner_id = ?1 AS owned,
+        COALESCE(l.required_fields, '[]') AS required_fields,
+        COALESCE(l.inline_required, s.inline_required) AS inline_required, s.owner_id = ?1 AS owned,
         u.name AS author, l.stage_id IS NOT NULL AS customized
       FROM course_stages cs JOIN courses c ON c.id = cs.course_id JOIN stages s ON s.id = cs.stage_id
       JOIN users u ON u.id = s.owner_id
@@ -151,7 +156,7 @@ function stageQuery(db, user, stageId, courseId) {
   }
   // 关卡没有单独的可见性：自己的关卡，或它所在的某门课程可读，就能打开。
   return statement(db, `
-    SELECT s.id, s.title, s.task, s.tutorial, s.methods, s.required, s.deliverable,
+    SELECT s.id, s.title, s.task, s.tutorial, s.methods, s.required, s.deliverable, s.inline_required,
       s.owner_id = ?1 AS owned, u.name AS author
     FROM stages s JOIN users u ON u.id = s.owner_id
     WHERE s.id = ?2 AND (s.owner_id = ?1 OR EXISTS (
@@ -165,7 +170,7 @@ function stageData(stage) {
   if (!stage) fail(404, '关卡不存在或当前账号无权访问。')
   const methods = enabledMethods(stage.methods)
   return { ...stage, deliverable: JSON.parse(stage.deliverable), owned: Boolean(stage.owned), methods, required: requiredMethods(stage.required, methods),
-    requiredFields: parseList(stage.required_fields) }
+    requiredFields: parseList(stage.required_fields), inlineRequired: JSON.parse(stage.inline_required) }
 }
 
 export async function readableStage(db, user, stageId, courseId) {
@@ -205,12 +210,17 @@ export async function stageDetail(db, user, stageId, courseId) {
   const { myLearned, ...stats } = counts.results[0]
   const missing = missingRequired(stage.required, submissions.results.map(entry => entry.kind))
   const missingFields = missingRequired(stage.requiredFields, answers.results.filter(entry => entry.value.trim()).map(entry => entry.field))
-  const [notes, timeline] = await Promise.all([listNotes(db, user, stageId), submissionTimeline(db, user, stageId, courseId)])
+  const [notes, timeline, inlineSubmissions] = await Promise.all([listNotes(db, user, stageId),
+    submissionTimeline(db, user, stageId, courseId), rows(statement(db,
+      `SELECT i.item_key, i.format, i.value, i.filename, se.id AS eventId
+      FROM inline_submissions i LEFT JOIN submission_events se ON se.object_key = i.object_key
+      WHERE i.stage_id = ? AND i.user_id = ?`, stageId, id))])
+  const missingInline = inlineMissingItems(stage.inlineRequired, inlineSubmissions)
   const fields = new Set(tutorialFields(stage.tutorial).map(item => item.key ?? item.name))
   const fieldStats = fieldCounts.results.filter(item => fields.has(item.field))
-  return { ...stage, learned: Boolean(myLearned) && !missing.length && !missingFields.length, stats,
+  return { ...stage, learned: Boolean(myLearned) && !missing.length && !missingFields.length && !missingInline.length, stats,
     submissions: submissions.results, answers: answers.results, fieldStats, missing, missingFields,
-    notes: notes.notes, noteCanWrite: notes.canWrite, timeline }
+    notes: notes.notes, noteCanWrite: notes.canWrite, timeline, inlineSubmissions, missingInline }
 }
 
 export async function studyStageDetail(db, user, stageId, courseId) {
@@ -351,10 +361,10 @@ export async function saveCourse(db, user, data, courseId) {
   if (requirementsChanged) queries.push(insertPrerequisites(db, id, JSON.stringify(prerequisites)))
   for (const stage of newStages.values()) {
     queries.push(statement(db, `
-      INSERT INTO stages (id, owner_id, title, task, tutorial, methods, required, deliverable)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO stages (id, owner_id, title, task, tutorial, methods, required, deliverable, inline_required)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, stage.id, actor, stage.title, stage.task, stage.tutorial, JSON.stringify(stage.methods),
-      JSON.stringify(stage.required), JSON.stringify(stage.deliverable)))
+      JSON.stringify(stage.required), JSON.stringify(stage.deliverable), JSON.stringify(stage.inlineRequired)))
   }
   if (!current || reordered) {
     queries.push(statement(db, `
@@ -425,19 +435,20 @@ export function stageInput(data) {
   if (required.some(kind => !selected.includes(kind))) fail(400, '必填项需要同时开启对应的提交方式。')
   const mustSubmit = KINDS.filter(kind => required.includes(kind))
   assertSubmissionMarkers(tutorial, selected)
-  return { title, task, tutorial, methods: selected, required: mustSubmit, deliverable: deliverableInput(data.deliverable) }
+  return { title, task, tutorial, methods: selected, required: mustSubmit,
+    deliverable: deliverableInput(data.deliverable), inlineRequired: readInlineRequirements(tutorial) }
 }
 
 export async function saveStage(db, user, data, stageId) {
   const owner = requireUser(user)
   if (!stageId) fail(405, '请在课程编辑页创建关卡。')
   await ownedStage(db, user, stageId)
-  const { title, task, tutorial, methods, required, deliverable } = stageInput(data)
+  const { title, task, tutorial, methods, required, deliverable, inlineRequired } = stageInput(data)
   const id = stageId
   const values = [title, task, tutorial, JSON.stringify(methods), JSON.stringify(required),
-    data.deliverable === undefined ? null : JSON.stringify(deliverable), id, owner]
+    data.deliverable === undefined ? null : JSON.stringify(deliverable), JSON.stringify(inlineRequired), id, owner]
   const write = statement(db, `UPDATE stages SET title = ?, task = ?, tutorial = ?, methods = ?, required = ?,
-    deliverable = COALESCE(?, deliverable), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?`, ...values)
+    deliverable = COALESCE(?, deliverable), inline_required = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_id = ?`, ...values)
   await db.batch([write])
   return stageDetail(db, user, id)
 }
@@ -499,6 +510,8 @@ export async function markLearned(db, user, stageId, learned, courseId) {
       "SELECT field FROM stage_answers WHERE stage_id = ? AND user_id = ? AND trim(value) <> ''", stageId, id))
     const missingFields = missingRequired(stage.requiredFields, answered.map(entry => entry.field))
     if (missingFields.length) fail(409, `请先填写必填提问：${missingFields.join('、')}。`)
+    const inline = await rows(statement(db, 'SELECT item_key, format FROM inline_submissions WHERE stage_id = ? AND user_id = ?', stageId, id))
+    if (inlineMissingItems(stage.inlineRequired, inline).length) fail(409, '请先完成教程里的必填交付物。')
     await statement(db, 'INSERT OR IGNORE INTO progress (stage_id, user_id) VALUES (?, ?)', stageId, id).run()
     await joinFromStage(db, user, courseId, stageId)
   } else {

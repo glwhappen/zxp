@@ -1,7 +1,9 @@
 import { fail, field, requireUser, statement } from './core.js'
-import { joinFromStage, readableStage, stageDetail } from './learning.js'
+import { courseDetail, joinFromStage, readableStage, stageDetail } from './learning.js'
 import { requireStageLearning } from './prerequisites.js'
 import { historicalFile } from './submission-history.js'
+import { inlineDeliverables } from '../client/tutorial.js'
+import { choiceFormat, fileFormat } from '../client/inline-deliverables.js'
 
 export const FILE_LIMIT = 10 * 1024 * 1024
 
@@ -36,6 +38,75 @@ function imageType(bytes) {
 async function removeObject(bucket, key) {
   if (!key) return
   try { await bucket.delete(key) } catch (error) { console.error('R2 cleanup failed', error) }
+}
+
+async function allowedItem(db, user, stageId, itemKey, courseId) {
+  requireUser(user)
+  const stage = await readableStage(db, user, stageId, courseId)
+  await requireStageLearning(db, user, stageId, courseId)
+  if (courseId && (await courseDetail(db, user, courseId)).stages.find(item => item.id === stageId)?.locked) {
+    fail(403, '请先完成前置关卡。')
+  }
+  const item = inlineDeliverables(stage.tutorial).find(item => item.key === itemKey)
+  if (!item) fail(404, '正文中没有这一项交付物。')
+  return item
+}
+
+function inlineValue(item, input) {
+  if (choiceFormat(item.format)) {
+    const choices = item.format === 'single' ? [input] : input
+    if (!Array.isArray(choices) || !choices.length || new Set(choices).size !== choices.length
+      || choices.some(option => !item.options.includes(option))) fail(400, '请选择交付物允许的选项。')
+    return item.format === 'single' ? choices[0] : JSON.stringify(choices)
+  }
+  const value = field(input, '交付内容', item.format === 'short' ? 500 : item.format === 'link' ? 2000 : 20_000)
+  if (item.format === 'short' && /[\r\n]/.test(value)) fail(400, '短文本不能换行。')
+  if (item.format === 'link') {
+    let url
+    try { url = new URL(value) } catch { fail(400, '请输入完整的网页链接。') }
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) fail(400, '只接受不含凭据的网页链接。')
+  }
+  return value
+}
+
+export async function submitInline(env, user, stageId, itemKey, { courseId, value, filename, bytes }) {
+  const { DB: db, BUCKET: bucket } = env
+  const item = await allowedItem(db, user, stageId, itemKey, courseId)
+  let objectKey = null
+  let mime = null
+  let text = null
+  if (fileFormat(item.format)) {
+    if (!bytes?.length || bytes.length > FILE_LIMIT) fail(400, '请选择大于 0 且不超过 10 MB 的文件。')
+    filename = field(filename, '文件名', 220).replace(/[\u0000-\u001f\u007f/\\]/g, '_')
+    mime = item.format === 'image' ? imageType(bytes) : 'application/octet-stream'
+    objectKey = 'submissions/' + crypto.randomUUID()
+    await bucket.put(objectKey, bytes)
+  } else {
+    if (bytes) fail(400, '这个交付物需要输入内容，不接受附件。')
+    filename = null
+    text = inlineValue(item, value)
+  }
+  try {
+    if (objectKey && (await allowedItem(db, user, stageId, itemKey, courseId)).format !== item.format) {
+      fail(409, '交付物刚被修改，请刷新后重试。')
+    }
+    await db.batch([
+      statement(db, `INSERT INTO inline_submissions (stage_id, user_id, item_key, format, value, object_key, filename, mime_type)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(stage_id, user_id, item_key) DO UPDATE SET format=excluded.format, value=excluded.value,
+          object_key=excluded.object_key, filename=excluded.filename, mime_type=excluded.mime_type`,
+      stageId, user.id, itemKey, item.format, text, objectKey, filename, mime),
+      statement(db, `INSERT INTO submission_events (stage_id, user_id, course_id, kind, answer, object_key, filename, mime_type, note,
+        submitted_at, item_key, item_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now'), ?, ?)`,
+      stageId, user.id, courseId || null, item.format === 'image' ? 'screenshot' : objectKey ? 'file' : 'answer',
+      text, objectKey, filename, mime, itemKey, item.name),
+    ])
+  } catch (error) {
+    await removeObject(bucket, objectKey)
+    throw error
+  }
+  await joinFromStage(db, user, courseId, stageId)
+  return stageDetail(db, user, stageId, courseId)
 }
 
 export async function submitFile(env, user, stageId, kind, filename, bytes, courseId, note = '') {

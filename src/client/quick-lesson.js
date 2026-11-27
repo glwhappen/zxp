@@ -2,18 +2,20 @@ import { marked } from 'marked'
 import { tutorialTokens, submissionMarker, widgetMarker } from './tutorial.js'
 import { button, esc, lessonWidget, markdownBlock, methods, renderLessonMarkdown } from './views.js'
 import { icon } from './icons.js'
+import { formats } from './inline-deliverables.js'
 
 export function lessonBlocks(tutorial) {
   const blocks = []
   for (const token of tutorialTokens(tutorial)) {
     if (blocks.length && (token.type === 'space'
-      || (!token.field && !token.submission && !token.widget && blocks.at(-1).type === 'text'))) {
+      || (!token.field && !token.submission && !token.deliverable && !token.widget && blocks.at(-1).type === 'text'))) {
       blocks.at(-1).raw += token.raw
       continue
     }
     blocks.push({
       id: crypto.randomUUID(), raw: token.raw,
-      type: token.widget?.type ?? (token.field ? 'question' : token.submission ? token.submission.kind : 'text'),
+      type: token.widget?.type ?? (token.deliverable ? 'deliverable' : token.field ? 'question' : token.submission ? token.submission.kind : 'text'),
+      deliverable: token.deliverable,
       title: token.widget?.title, content: token.widget?.content,
       fieldKey: token.field?.key ?? token.field?.name,
       name: token.field?.name, options: token.field?.options ?? [],
@@ -95,6 +97,11 @@ export function quickBlock(block, editor, index) {
       ${[['text', '文字'], ['prompt', '提示词'], ['details', '折叠说明'], ['question', '提问'], ['answer', '答案框'], ['screenshot', '截图'], ['file', '文件']].map(([type, name]) =>
         button('quick-add', name, 'btn', null, `data-after="${block.id}" data-type="${type}"`)).join('')}
     </div></div>`
+  if (block.type === 'deliverable') {
+    const item = block.deliverable
+    return `<section class="quick-block" data-quick-block="${block.id}"><div class="section-head"><h3>${esc(item.name || '交付物')}${item.required ? '（必填）' : ''}</h3>${controls}</div>
+      <p>${esc(formats[item.format])} · ${esc(item.prompt)}</p><p class="subtle">验收：${esc(item.acceptance)}。修改字段请打开课程讲义编辑。</p>${insert}</section>`
+  }
   if (block.type === 'text') {
     const definitions = lessonReferences(editor)
     const html = marked.parse(block.raw + '\n' + definitions)

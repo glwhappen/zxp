@@ -14,7 +14,7 @@ import {
   saveCourse, saveFieldAnswer, saveStage, studyStageDetail,
 } from './learning.js'
 import { createNote, deleteNote, listNotes, updateNote } from './notes.js'
-import { downloadFile, downloadHistoricalFile, FILE_LIMIT, submitAnswer, submitFile } from './submissions.js'
+import { downloadFile, downloadHistoricalFile, FILE_LIMIT, submitAnswer, submitFile, submitInline } from './submissions.js'
 import { handleMcp } from './mcp.js'
 import { adminApi } from './admin.js'
 import { getLoginSettings } from './login-config.js'
@@ -123,6 +123,15 @@ async function api(request, env, url) {
     }
     if (id && action === 'submission-file' && extra && method === 'GET') {
       return downloadHistoricalFile(env, user, id, extra, url.searchParams.get('courseId'))
+    }
+    if (id && action === 'deliverables' && extra && method === 'PUT') {
+      requireUser(user)
+      if (url.searchParams.has('filename')) return json(await submitInline(env, user, id, extra, {
+        courseId: url.searchParams.get('courseId'), filename: url.searchParams.get('filename'),
+        bytes: await readBytes(request.body, FILE_LIMIT),
+      }))
+      const { value, courseId } = await objectBody(request)
+      return json(await submitInline(env, user, id, extra, { value, courseId }))
     }
     if (id && action === 'upload' && ['screenshot', 'file'].includes(extra)) {
       if (method === 'GET') return downloadFile(env, user, id, extra, url.searchParams.get('preview') === '1')

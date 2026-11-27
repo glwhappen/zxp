@@ -3,7 +3,8 @@ import { marked } from 'marked'
 import { COURSE_LABELS, DELIVERABLE_FORMATS, kindLabels, LABELS } from '../shared.js'
 import { icon } from './icons.js'
 import { courseStart, lessonNeighbors } from './lesson-navigation.js'
-import { contentWidget, layoutTutorial, submissionKinds } from './tutorial.js'
+import { contentWidget, inlineDeliverables, layoutTutorial, submissionKinds } from './tutorial.js'
+import { choiceFormat, fileFormat, formats } from './inline-deliverables.js'
 
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
@@ -160,12 +161,14 @@ export function stageStats(stage) {
 export function submission(stage, kind, prompt = '') {
   if (kind === 'learned') {
     const missing = [...(stage.missing ?? []), ...(stage.missingFields ?? [])]
-    const blocked = !stage.learned && missing.length > 0
+    const inlineRequired = stage.missingInline?.length > 0
+    const blocked = !stage.learned && (missing.length > 0 || inlineRequired)
     const label = stage.learned ? '已学会 · 撤销' : blocked ? '请先完成必填项' : '标记学会了'
     const attrs = blocked ? `disabled title="必填提交：${esc(kindLabels(missing))} 尚未完成"` : ''
     return button('learned', label, stage.learned ? 'btn done' : 'btn', 'check', attrs)
       + `<small class="participation-count learned-count">已有 ${stage.stats?.learned ?? 0} 人学会</small>`
-      + (blocked ? `<p class="submit-hint">必填：${esc(kindLabels(missing))}</p>` : '')
+      + (blocked && missing.length ? `<p class="submit-hint">必填：${esc(kindLabels(missing))}</p>` : '')
+      + (blocked && inlineRequired ? '<p class="submit-hint">请完成教程中标为必填的交付物。</p>' : '')
   }
   const current = stage.submissions.find(entry => entry.kind === kind)
   const allowed = stage.methods.includes(kind)
@@ -277,7 +280,40 @@ export function renderLessonMarkdown(markdown, depth = 0) {
   return result.join('')
 }
 
-function tutorialPanel(stage, signedIn) {
+const currentDeliverable = (stage, item) => stage.inlineSubmissions?.find(entry => entry.item_key === item.key && entry.format === item.format)
+
+export function deliverableProgress(stage) {
+  const items = inlineDeliverables(stage.tutorial).filter(item => !item.invalid)
+  if (!items.length) return ''
+  return `<p class="subtle deliverable-progress">本关 ${items.length} 个交付物，已交 ${items.filter(item => currentDeliverable(stage, item)).length} 个</p>`
+}
+
+function inlineSlot(stage, course, item, signedIn) {
+  const saved = currentDeliverable(stage, item)
+  const name = esc(item.name)
+  const value = saved?.value ?? ''
+  const selected = item.format === 'multiple' && value ? JSON.parse(value) : [value]
+  const prompt = `<h3>${name} <span class="subtle">${formats[item.format]}${item.required ? ' · 必填' : ''}</span></h3>
+    <p>${esc(item.prompt)}</p><p class="subtle">验收：${esc(item.acceptance)}</p>`
+  if (!signedIn) return `<section class="submission inline-deliverable">${prompt}${button('login', '登录后提交', 'btn')}</section>`
+  const input = choiceFormat(item.format)
+    ? item.options.map(option => `<label><input name="value" type="${item.format === 'single' ? 'radio' : 'checkbox'}" value="${esc(option)}"
+      ${selected.includes(option) ? 'checked' : ''} ${item.format === 'single' ? 'required' : ''}> ${esc(option)}</label>`).join('')
+    : fileFormat(item.format)
+      ? `<input name="upload" type="file" aria-label="${name}" ${item.format === 'image' ? 'accept="image/png,image/jpeg,image/gif,image/webp"' : ''} required>`
+      : ['text', 'output'].includes(item.format)
+        ? `<textarea name="value" aria-label="${name}" rows="4" maxlength="20000" ${item.format === 'output' ? 'class="deliverable-output" spellcheck="false"' : ''} required>${esc(value)}</textarea>`
+        : `<input name="value" aria-label="${name}" type="${item.format === 'link' ? 'url' : 'text'}"
+          maxlength="${item.format === 'link' ? 2000 : 500}" value="${esc(value)}" required>`
+  const file = saved?.filename ? `<a href="/api/stages/${key(stage.id)}/submission-file/${key(saved.eventId)}${course ? '?courseId=' + key(course.id) : ''}">${esc(saved.filename)}</a>` : ''
+  return `<form class="submission inline-deliverable" data-form="deliverable" data-item="${item.key}" data-format="${item.format}">
+    ${prompt}<div class="deliverable-input">${input}</div>
+    <div data-item-file>${file}</div><div class="form-error" role="alert" hidden></div>
+    <div class="submit-row"><span data-item-status role="status" class="subtle">${saved ? '已交' : '未交'}</span>
+      <button class="btn primary">提交这一步</button></div></form>`
+}
+
+function tutorialPanel(stage, signedIn, course) {
   const kinds = submissionKinds.filter(kind => stage.methods.includes(kind) || stage.submissions.some(entry => entry.kind === kind))
   if (!stage.tutorial) {
     return kinds.length ? `<section class="lesson-panel"><h2>${icon('upload', 20)} 练习提交</h2>
@@ -286,7 +322,8 @@ function tutorialPanel(stage, signedIn) {
 
   const { blocks } = layoutTutorial(stage.tutorial, kinds)
   const content = blocks.map(block => block.widget ? lessonWidget(block.widget) : block.kind ? submissionSlot(stage, block.kind, block.prompt)
-    : block.field ? askSlot(stage, block.field, signedIn) : markdownBlock(block.html)).join('')
+    : block.field ? askSlot(stage, block.field, signedIn) : block.deliverable ? inlineSlot(stage, course, block.deliverable, signedIn)
+      : markdownBlock(block.html)).join('')
   // 提交框只出现在作者手动占位的位置；没写 {{submit:...}} 就不显示任何提交框。
   return `<section class="lesson-panel lesson-tutorial"><h2>${icon('book', 20)} 教程</h2>
     ${blocks.some(block => block.kind) ? '<p class="subtle submission-intro">看到提交框就可以填写，也可以之后回来修改。</p>' : ''}
@@ -385,8 +422,8 @@ export function stagePage(stage, course, entry, signedIn) {
           <div class="lesson-status"><div class="stats" data-stage-stats>${stageStats(stage)}</div>${submissionSlot(stage, 'learned')}</div>
         </header>
         <section class="task-box"><h2>${icon('target', 20)} 学习任务</h2><p>${esc(stage.task)}</p></section>
-        ${deliverablePanel(stage.deliverable)}
-        ${tutorialPanel(stage, signedIn)}
+        ${inlineDeliverables(stage.tutorial).some(item => !item.invalid) ? '' : deliverablePanel(stage.deliverable)}
+        ${tutorialPanel(stage, signedIn, course)}
         ${finishPanel(stage)}
         <section class="lesson-panel" data-submission-timeline aria-label="学习记录">${submissionTimeline(stage, course, signedIn)}</section>
         ${course ? `<div data-lesson-navigation>${lessonNavigation(course, stage.id)}</div>` : ''}
@@ -394,7 +431,7 @@ export function stagePage(stage, course, entry, signedIn) {
   return `<p class="breadcrumb">${course ? link(coursePath(course), esc(course.title), 'back', 'left') : link('/stages', '我的关卡', 'back', 'left')}</p>
     <div class="learning-layout ${course ? '' : 'standalone'}">
       ${lesson}
-      ${course ? `<aside class="lesson-outline"><h2>本课关卡</h2><div data-outline>${progress(course)}${outline(course, stage.id)}</div></aside>` : ''}
+      ${course ? `<aside class="lesson-outline"><h2>本课关卡</h2><div data-deliverable-progress>${deliverableProgress(stage)}</div><div data-outline>${progress(course)}${outline(course, stage.id)}</div></aside>` : ''}
       ${notesPanel(stage.notes ?? [], Boolean(stage.noteCanWrite))}
     </div>`
 }
@@ -414,7 +451,7 @@ export function submissionTimeline(stage, course, signedIn) {
       const content = entry.filename
         ? `<a href="/api/stages/${key(stage.id)}/submission-file/${key(entry.id)}${query}">${esc(entry.filename)}</a>`
         : `<details><summary>查看提交内容</summary><p>${esc(entry.answer)}</p></details>`
-      return `<li><div class="timeline-meta"><strong>${esc(entry.submitter)}</strong><span>${esc(LABELS[entry.kind])}</span>
+      return `<li><div class="timeline-meta"><strong>${esc(entry.submitter)}</strong><span>${esc(entry.item_name ?? LABELS[entry.kind])}</span>
         <time datetime="${esc(time)}">${esc(label)}</time></div>${content}
         ${entry.note ? `<p class="timeline-note">备注：${esc(entry.note)}</p>` : ''}</li>`
     }).join('')}</ol>`
@@ -526,14 +563,25 @@ export function stageEditor(stage, mode = 'stage') {
         value="${esc(stage?.alias)}" placeholder="例如 bind" autocapitalize="none" spellcheck="false">
       <small class="subtle">同一课程内不能重复，链接会优先使用别名。</small></label>` : ''}
     <label>学习任务<textarea name="task" required maxlength="5000" rows="2" placeholder="描述一个可以完成的任务">${esc(stage?.task)}</textarea></label>
-    ${lesson ? deliverablePanel(stage?.deliverable) : `<fieldset class="deliverable-editor"><legend>交付物（选填）</legend>
+    ${!stage?.deliverable ? '' : lesson ? deliverablePanel(stage.deliverable) : `<fieldset class="deliverable-editor"><legend>旧版整关交付物（选填）</legend>
       <label>交付物名称<input name="deliverableName" maxlength="120" value="${esc(stage?.deliverable?.name)}" placeholder="例如，恢复检查报告"></label>
       <label>交付物形式<select name="deliverableFormat">${options(Object.entries(DELIVERABLE_FORMATS), stage?.deliverable?.format ?? 'text')}</select></label>
       <label>验收方式<textarea name="deliverableAcceptance" maxlength="3000" rows="3" placeholder="写下检查步骤、可运行的命令或期望结果">${esc(stage?.deliverable?.acceptance)}</textarea></label>
       <p class="subtle">填写名称和验收方式后，学习者就能在关卡看到交付要求。清空两项可移除。</p></fieldset>`}
     <label><span class="field-label">教程 <span class="subtle">支持 Markdown</span></span><textarea name="tutorial" rows="6" maxlength="35000" placeholder="练习步骤、示例和参考链接">${esc(stage?.tutorial)}</textarea></label>
     <div class="placement-tools">
-      <p class="subtle" data-placement-status role="status">将光标放在练习题后，插入对应的提交框。</p>
+      <fieldset class="deliverable-editor">
+        <legend>在光标处插入交付物</legend>
+        <label>名称<input data-item-name maxlength="120" placeholder="例如，第一步的检查截图"></label>
+        <label>形式<select data-item-format>${options(Object.entries(formats), 'short')}</select></label>
+        <label>提示语<input data-item-prompt maxlength="300" placeholder="告诉学习者这一小步要交什么"></label>
+        <label>验收说明<input data-item-acceptance maxlength="1000" placeholder="写清怎样算完成"></label>
+        <label>选项（仅单选／多选）<textarea data-item-options rows="2" maxlength="1212" placeholder="每行一个选项"></textarea></label>
+        <label class="label-choice"><input type="checkbox" data-item-required> 设为必填</label>
+        ${button('insert-deliverable', '插入交付物', 'btn', 'plus')}
+      </fieldset>
+      <p class="subtle" data-placement-status role="status">将光标放在练习步骤后的空行，再插入交付物。</p>
+      <details><summary>旧版提问和提交工具</summary>
       <input data-submit-prompt maxlength="300" placeholder="这一题要交什么（写清：交什么、几条、什么格式）">
       <div class="inline-actions">${submissionKinds.filter(kind => !lesson || stage.methods.includes(kind))
         .map(kind => button('insert-submission', '插入' + methods[kind][0], 'btn', methods[kind][1], `data-kind="${kind}"`)).join('')}</div>
@@ -542,6 +590,7 @@ export function stageEditor(stage, mode = 'stage') {
         <input data-ask-options maxlength="200" placeholder="选项（逗号分隔，留空就是文本框）">
         ${button('insert-ask', '插入提问', 'btn', 'text')}
       </div>
+      </details>
     </div>
     ${lesson ? '<p class="subtle">这份讲义在当前课程显示。学习状态和提交按关卡共享。</p>'
       : `<fieldset><legend>提交方式</legend><div class="method-rows">${Object.entries(methods).map(([value, [label]]) => {

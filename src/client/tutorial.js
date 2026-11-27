@@ -1,4 +1,7 @@
 import { marked } from 'marked'
+import { inlineDeliverable } from './inline-deliverables.js'
+
+export const inlineDeliverables = markdown => marked.lexer(markdown).map(inlineDeliverable).filter(Boolean)
 
 export const submissionKinds = ['answer', 'screenshot', 'file']
 // 提交框必须带说明：{{submit:answer|这一题要交什么}}；不写说明的旧写法只读兼容。
@@ -65,7 +68,8 @@ export function tutorialFields(markdown) {
 
 export function tutorialTokens(markdown) {
   return marked.lexer(markdown).map(token => ({
-    raw: token.raw, type: token.type, field: askField(token), submission: markerSpec(token), widget: contentWidget(token),
+    raw: token.raw, type: token.type, field: askField(token), submission: markerSpec(token),
+    deliverable: inlineDeliverable(token), widget: contentWidget(token),
   }))
 }
 
@@ -80,6 +84,8 @@ export function hasAskMarker(markdown, name) {
 export function layoutTutorial(markdown, kinds) {
   const tokens = marked.lexer(markdown)
   const markers = tokens.map(token => {
+    const deliverable = inlineDeliverable(token)
+    if (deliverable && !deliverable.invalid) return { deliverable }
     const spec = markerSpec(token)
     if (spec) return spec
     const widget = contentWidget(token)
@@ -99,7 +105,7 @@ export function layoutTutorial(markdown, kinds) {
         blocks.push(slot)
         continue
       }
-      if (slot.field) {
+      if (slot.field || slot.deliverable) {
         blocks.push(slot)
         continue
       }

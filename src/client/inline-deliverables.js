@@ -1,0 +1,27 @@
+export const formats = { single: '单选', multiple: '多选', short: '短文本', text: '长文本',
+  image: '图片', file: '文件', link: '链接', output: '命令输出' }
+
+export const choiceFormat = format => format === 'single' || format === 'multiple'
+export const fileFormat = format => format === 'image' || format === 'file'
+
+export function inlineDeliverable(token) {
+  if (token.type !== 'paragraph') return
+  const raw = token.raw.trim()
+  if (!raw.startsWith('{{deliverable:')) return
+  try {
+    if (!raw.endsWith('}}')) throw new Error()
+    const item = JSON.parse(raw.slice(14, -2))
+    const { key, name, format, prompt, acceptance, required, options = [] } = item
+    if (typeof key !== 'string' || !/^[a-z0-9-]{1,64}$/.test(key) || !Object.hasOwn(formats, format)
+      || ![[name, 120], [prompt, 300], [acceptance, 1000]].every(([value, max]) =>
+        typeof value === 'string' && value.trim() && value.length <= max)
+      || typeof required !== 'boolean' || !Array.isArray(options)
+      || (choiceFormat(format) ? options.length < 2 || options.length > 12 || new Set(options).size !== options.length
+        || options.some(option => typeof option !== 'string' || !option.trim() || option.length > 100) : options.length !== 0)) throw new Error()
+    return { key, name, format, prompt, acceptance, required, options }
+  } catch {
+    return { invalid: true }
+  }
+}
+
+export const deliverableMarker = item => '{{deliverable:' + JSON.stringify(item) + '}}'

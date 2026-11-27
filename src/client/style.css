@@ -198,6 +198,12 @@ progress::-webkit-progress-value { background: var(--accent); }
 .deliverable dt { color: var(--muted); font-size: 13px; }
 .deliverable dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .deliverable-editor { display: grid; min-width: 0; gap: 8px; }
+.inline-deliverable { margin-block: 14px; min-width: 0; overflow-wrap: anywhere; }
+.inline-deliverable h3 .subtle { margin-left: 6px; }
+.deliverable-input { display: grid; gap: 7px; min-width: 0; }
+form .deliverable-input label { display: flex; align-items: center; }
+.deliverable-output { font-family: ui-monospace, monospace; }
+.deliverable-progress { margin-top: 8px; }
 .timeline-empty { margin-top: 8px; }
 .submission-timeline { list-style: none; padding: 0; margin-top: 10px; display: grid; gap: 8px; }
 .submission-timeline li { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; overflow-wrap: anywhere; }

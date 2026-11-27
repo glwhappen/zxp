@@ -11,9 +11,10 @@ import { lessonBlocks, lessonPayload, lessonReferences, mergeTextBlocks, quickBl
 import { captureScreenshot, pasteScreenshot } from './screen-capture.js'
 import { courseHistory, courseSharingForm, courseVersionPreview, editorChoices } from './collaboration.js'
 import { wishBoard, wishCoursePicker, wishCourses, wishDiscussion, wishForm, wishHeading, wishPage, wishPath } from './wishes.js'
-import { askMarker, hasSubmissionMarker, submissionKinds, submissionMarker, submissionSpecs, widgetMarker } from './tutorial.js'
+import { askMarker, hasSubmissionMarker, inlineDeliverables, submissionKinds, submissionMarker, submissionSpecs, widgetMarker } from './tutorial.js'
+import { choiceFormat, deliverableMarker, fileFormat } from './inline-deliverables.js'
 import {
-  button, card, categories, courseEditor, coursePage, coursePath, esc, hero, key, lessonNavigation, lessonWidget, link, note, notesPanel, outline,
+  button, card, categories, courseEditor, coursePage, coursePath, deliverableProgress, esc, hero, key, lessonNavigation, lessonWidget, link, note, notesPanel, outline,
   pickedStages, prerequisiteEditor, progress, resumeControls, stageEditor, stagePage, stagePath, stageStats, submission, submissionTimeline,
 } from './views.js'
 
@@ -859,7 +860,8 @@ function applyStage(stage, kind, context) {
   views.update(view => {
     if (view.stage?.id === stage.id) view.stage = { ...view.stage,
       learned: stage.learned, submissions: stage.submissions, stats: stage.stats,
-      missing: stage.missing, missingFields: stage.missingFields, answers: stage.answers, fieldStats: stage.fieldStats, timeline: stage.timeline }
+      missing: stage.missing, missingFields: stage.missingFields, answers: stage.answers, fieldStats: stage.fieldStats,
+      timeline: stage.timeline, inlineSubmissions: stage.inlineSubmissions, missingInline: stage.missingInline }
     syncCourseProgress(view.course, stage, joinedCourseId)
     syncStageRules(view.course, stage)
   })
@@ -878,9 +880,11 @@ function applyStage(stage, kind, context) {
     if (focused) slot.querySelector('button:not(:disabled)')?.focus({ preventScroll: true })
   }
   if (kind !== 'learned') renderLearned(stage)
-  if (['answer', 'file', 'screenshot'].includes(kind)) {
+  if (['answer', 'file', 'screenshot', 'deliverable'].includes(kind)) {
     main.querySelector('[data-submission-timeline]').innerHTML = submissionTimeline(stage, context.course, Boolean(state.user))
   }
+  const itemProgress = main.querySelector('[data-deliverable-progress]')
+  if (itemProgress) itemProgress.innerHTML = deliverableProgress(stage)
   if (context.course) {
     const { course } = context
     syncCourseProgress(course, stage, joinedCourseId)
@@ -1322,6 +1326,37 @@ async function handleAction(control) {
         showDialog('编辑关卡', stageEditor(stage, draft ? 'course-draft-stage' : 'stage'), true)
       }
       break
+    case 'insert-deliverable': {
+      const form = control.form
+      const tutorial = form.elements.tutorial
+      const status = form.querySelector('[data-placement-status]')
+      const input = name => form.querySelector('[data-item-' + name + ']')
+      const format = input('format').value
+      const item = { key: crypto.randomUUID(), format, name: input('name').value.trim(), prompt: input('prompt').value.trim(),
+        acceptance: input('acceptance').value.trim(), required: input('required').checked }
+      if (choiceFormat(format)) item.options = input('options').value.split(/\r?\n/).map(option => option.trim()).filter(Boolean)
+      const raw = deliverableMarker(item)
+      if (!inlineDeliverables(raw).some(item => !item.invalid)) {
+        status.textContent = '请填写名称、提示语和验收说明；选择题需填 2 至 12 个不同选项，每项最多 100 字。'
+        break
+      }
+      const marker = '\n\n' + raw + '\n\n'
+      if (tutorial.value.length + marker.length > tutorial.maxLength) {
+        status.textContent = '教程已接近长度上限，请缩短后再插入。'
+        break
+      }
+      const position = tutorial.selectionEnd
+      const updated = tutorial.value.slice(0, position) + marker + tutorial.value.slice(position)
+      if (!inlineDeliverables(updated).some(entry => entry.key === item.key)) {
+        status.textContent = '这个位置不能插入交付物，请把光标放到代码块或列表外的空行。'
+        break
+      }
+      tutorial.setRangeText(marker, position, position, 'end')
+      status.textContent = '交付物已插入。移动整行标记可调整位置，不必重建。'
+      tutorial.focus()
+      queueCourseDraft(form)
+      break
+    }
     case 'insert-submission': {
       const kind = control.dataset.kind
       if (!submissionKinds.includes(kind)) break
@@ -1611,6 +1646,36 @@ async function handleForm(form) {
         paintPicked()
       }
       announce('关卡已保存。')
+      break
+    }
+    case 'deliverable': {
+      if (!requireLogin()) break
+      const context = state.current
+      const { stage, course } = context
+      const { format, item } = form.dataset
+      const path = 'stages/' + key(stage.id) + '/deliverables/' + key(item)
+      let saved
+      if (fileFormat(format)) {
+        if (!body.upload?.size) throw new Error('请先选择文件。')
+        if (body.upload.size > 10 * 1024 * 1024) throw new Error('文件不能超过 10 MB。')
+        const query = new URLSearchParams({ filename: body.upload.name })
+        if (course) query.set('courseId', course.id)
+        saved = await api(path + '?' + query, { method: 'PUT', file: body.upload })
+      } else {
+        const value = format === 'multiple' ? data.getAll('value') : body.value
+        saved = await api(path, { method: 'PUT', body: { value, courseId: course?.id } })
+      }
+      applyStage(saved, 'deliverable', context)
+      if (!form.isConnected || context !== state.current) break
+      form.querySelector('[data-item-status]').textContent = '已交'
+      if (fileFormat(format)) {
+        const file = saved.inlineSubmissions.find(entry => entry.item_key === item)
+        const attachment = document.createElement('a')
+        attachment.href = '/api/stages/' + key(stage.id) + '/submission-file/' + key(file.eventId) + (course ? '?courseId=' + key(course.id) : '')
+        attachment.textContent = file.filename
+        form.querySelector('[data-item-file]').replaceChildren(attachment)
+        form.elements.upload.value = ''
+      }
       break
     }
     case 'answer':

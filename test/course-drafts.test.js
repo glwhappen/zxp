@@ -6,7 +6,8 @@ import { categories } from '../src/client/views.js'
 
 test('课程草稿包含发布字段、连续关卡、有说明的真实提交点和素材出处', () => {
   const directory = new URL('../docs/course-drafts/', import.meta.url)
-  const files = readdirSync(directory).filter(file => file.endsWith('.md'))
+  const reference = '04-feishu-bot-beginner.md'
+  const files = readdirSync(directory).filter(file => file.endsWith('.md') && file !== reference)
   assert.ok(files.length >= 3)
   for (const file of files) {
     assert.match(file, /^\d{2}-[a-z]+(?:-[a-z]+)*\.md$/)

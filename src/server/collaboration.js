@@ -113,8 +113,9 @@ export async function restoreCourseVersion(db, user, id, versionId, input = {}) 
     statement(db, 'DELETE FROM course_stages WHERE course_id = ?', id),
     statement(db, `INSERT INTO course_stages (course_id, stage_id, position, requires, alias)
       SELECT ?, stage_id, position, requires, alias FROM course_version_stages WHERE version_id = ?`, id, versionId),
-    statement(db, `INSERT INTO course_stage_content (course_id, stage_id, title, task, tutorial, methods, required, required_fields)
-      SELECT ?, stage_id, title, task, tutorial, methods, required, required_fields FROM course_version_stages WHERE version_id = ?`, id, versionId),
+    statement(db, `INSERT INTO course_stage_content (course_id, stage_id, title, task, tutorial, methods, required, required_fields, inline_required)
+      SELECT ?, stage_id, title, task, tutorial, methods, required, required_fields, COALESCE(inline_required, '[]')
+      FROM course_version_stages WHERE version_id = ?`, id, versionId),
     ...(course.owned ? [
       statement(db, 'DELETE FROM course_prerequisites WHERE course_id = ?', id),
       insertPrerequisites(db, id, snapshot.prerequisites),
@@ -154,11 +155,13 @@ export async function saveCourseLesson(db, user, id, stageId, input) {
       queries.push(...checkpoint(db, id, revision, user.id, structural ? 'structure' : 'interval', { periodic: !structural }))
       if (aliasChanged) queries.push(statement(db, 'UPDATE course_stages SET alias = ? WHERE course_id = ? AND stage_id = ?', alias, id, stageId))
       queries.push(statement(db, `
-        INSERT INTO course_stage_content (course_id, stage_id, title, task, tutorial, methods, required, required_fields)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO course_stage_content (course_id, stage_id, title, task, tutorial, methods, required, required_fields, inline_required)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(course_id, stage_id) DO UPDATE SET title = excluded.title, task = excluded.task,
-          tutorial = excluded.tutorial, methods = excluded.methods, required = excluded.required, required_fields = excluded.required_fields
-      `, id, stageId, title, task, tutorial, JSON.stringify(settings.methods), JSON.stringify(settings.required), JSON.stringify(requiredFields)))
+          tutorial = excluded.tutorial, methods = excluded.methods, required = excluded.required,
+          required_fields = excluded.required_fields, inline_required = excluded.inline_required
+      `, id, stageId, title, task, tutorial, JSON.stringify(settings.methods), JSON.stringify(settings.required),
+        JSON.stringify(requiredFields), JSON.stringify(settings.inlineRequired)))
       queries.push(statement(db, 'UPDATE courses SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', id))
     }
     if (input.checkpoint) queries.push(...checkpoint(db, id, revision + Number(changed), user.id, 'manual'))
@@ -182,10 +185,10 @@ export async function addCourseStage(db, user, id, input) {
     guardCourse(db, id, user.id, revision),
     ...checkpoint(db, id, revision, user.id, 'structure'),
     statement(db, `
-      INSERT INTO stages (id, owner_id, title, task, tutorial, methods, required, deliverable)
-      SELECT ?, owner_id, ?, ?, ?, ?, ?, ? FROM courses WHERE id = ?
+      INSERT INTO stages (id, owner_id, title, task, tutorial, methods, required, deliverable, inline_required)
+      SELECT ?, owner_id, ?, ?, ?, ?, ?, ?, ? FROM courses WHERE id = ?
     `, stageId, stage.title, stage.task, stage.tutorial, JSON.stringify(stage.methods),
-      JSON.stringify(stage.required), JSON.stringify(stage.deliverable), id),
+      JSON.stringify(stage.required), JSON.stringify(stage.deliverable), JSON.stringify(stage.inlineRequired), id),
     statement(db, 'INSERT INTO course_stages (course_id, stage_id, position, alias) VALUES (?, ?, ?, ?)', id, stageId, course.stages.length, alias),
     statement(db, 'UPDATE courses SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', id),
   ])

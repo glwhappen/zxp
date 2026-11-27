@@ -9,7 +9,7 @@ const canRead = `(se.user_id = ?2 OR EXISTS (
 export async function submissionTimeline(db, user, stageId, courseId) {
   if (!user) return []
   const sql = `
-    SELECT se.id, se.kind, se.answer, se.filename, se.note, se.submitted_at,
+    SELECT se.id, se.kind, se.answer, se.filename, se.note, se.submitted_at, se.item_key, se.item_name,
       se.user_id = ?2 AS mine, u.name AS submitter
     FROM submission_events se JOIN users u ON u.id = se.user_id
     WHERE se.stage_id = ?1 AND ${canRead}
