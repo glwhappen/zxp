@@ -21,6 +21,7 @@ import { adminApi } from './admin.js'
 import { getLoginSettings } from './login-config.js'
 import { beginOidc, finishOidc } from './oidc.js'
 import { profileFor, readView } from './views.js'
+import { saveLearnerProfile } from './learner-profile.js'
 import { wishApi } from './wishes.js'
 import { collaborationApi } from './collaboration.js'
 import { resolveCourseId, resolveCourseStageId } from './course-access.js'
@@ -59,7 +60,11 @@ async function api(request, env, url) {
     if (action === 'callback') return finishOidc(request, env, settings)
   }
   const user = await identify(request, env, { settings })
-  if (resource === 'me' && method === 'GET') return json(profileFor(user, settings))
+  if (resource === 'me' && !id && method === 'GET') return json(await profileFor(db, user, settings))
+  if (resource === 'me' && id === 'learner' && !action && method === 'PUT') {
+    requireUser(user)
+    return json({ user: await saveLearnerProfile(db, user, await objectBody(request)) })
+  }
   if (resource === 'token' && ['POST', 'DELETE'].includes(method)) return json(await manageToken(db, user, method))
   await seedExamples(db)
   if (resource === 'course-alias' && method === 'GET') {
@@ -67,7 +72,7 @@ async function api(request, env, url) {
   }
   if (resource === 'view' && method === 'GET') {
     const view = await readView(request, env, user, settings, url.searchParams.get('path'))
-    return json({ profile: profileFor(user, settings), view })
+    return json({ profile: await profileFor(db, user, settings), view })
   }
   if (resource === 'admin') return adminApi(request, env, user, settings, url)
   if (resource === 'wishes') return wishApi(request, db, user, url)

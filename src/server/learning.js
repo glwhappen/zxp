@@ -83,6 +83,11 @@ export async function courseDetail(db, user, courseId) {
   const course = courseResult.results[0]
   if (!course) fail(404, '课程不存在或当前账号无权访问。')
   const prerequisites = requirementsResult.results.map(item => ({ ...item, completed: Boolean(item.completed) }))
+  const learnerGroups = { human: 0, agent: 0 }
+  for (const group of await rows(statement(db, `
+    SELECT u.learner_type AS type, COUNT(*) AS total FROM enrollments e JOIN users u ON u.id = e.user_id
+    WHERE e.course_id = ? GROUP BY u.learner_type
+  `, courseId))) learnerGroups[group.type] = group.total
   const entries = stageResult.results
   const known = new Set(entries.map(entry => entry.id))
   const stages = entries.map(entry => {
@@ -110,7 +115,7 @@ export async function courseDetail(db, user, courseId) {
   const outline = stages.map(stage => ({ ...stage,
     locked: !Boolean(course.canEdit) && !stage.learned
       && stage.requires.some(dependency => !byId.get(dependency)?.learned) }))
-  return { ...bools(course), labels: courseLabelKeys(course.labels), prerequisites,
+  return { ...bools(course), labels: courseLabelKeys(course.labels), prerequisites, learnerGroups,
     learningLocked: lockedByPrerequisites(prerequisites), stages: outline }
 }
 

@@ -15,18 +15,18 @@ export const reviewBlocked = (stage, actor) => `EXISTS (
   AND se.review_status = 'revise' AND ${latest}
 )`
 
-export async function submissionTimeline(db, user, stageId, courseId) {
+export async function submissionTimeline(db, user, stageId, courseId, { ownOnly = false, before = null, limit = 20 } = {}) {
   if (!user) return []
   const sql = `
     SELECT se.id, se.kind, se.answer, se.filename, se.note, se.submitted_at, se.item_key, se.item_name,
-      se.user_id = ?2 AS mine, u.name AS submitter, se.review_status AS reviewStatus,
+      se.user_id = ?2 AS mine, u.name AS submitter, u.learner_type AS learnerType, se.review_status AS reviewStatus,
       se.review_feedback AS feedback, se.reviewed_at AS reviewedAt,
       ${canReview} AS canReview
     FROM submission_events se JOIN users u ON u.id = se.user_id
-    WHERE se.stage_id = ?1 AND ${canRead}
-    ORDER BY se.id DESC LIMIT 20
+    WHERE se.stage_id = ?1 AND ${ownOnly ? 'se.user_id = ?2' : canRead} AND (?4 IS NULL OR se.id < ?4)
+    ORDER BY se.id DESC LIMIT ?5
   `
-  return rows(statement(db, sql, stageId, user.id, courseId || null))
+  return rows(statement(db, sql, stageId, user.id, courseId || null, before, limit))
 }
 
 export async function reviewSubmission(db, user, stageId, eventId, input) {

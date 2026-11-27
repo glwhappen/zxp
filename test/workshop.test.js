@@ -169,6 +169,12 @@ test('原课程作者和指定协作者能验收，退回阻止完成，重交�
   const courseId = course.id
   const stageId = course.stages[0].id
   const path = '/api/stages/' + stageId
+  const changeProfile = await data('/api/me/learner', { method: 'PUT', cookie: learner,
+    json: { learnerType: 'agent', learnerDescription: '用于验收的本机助手' } })
+  assert.equal(changeProfile.user.learnerType, 'agent')
+  assert.equal((await data('/api/me', { cookie: learner })).user.learnerDescription, '用于验收的本机助手')
+  assert.equal((await data('/api/me', { cookie: owner })).user.learnerDescription, '')
+  await data('/api/me/learner', { method: 'PUT', json: { learnerType: 'agent' } }, 401)
   const put = (part, cookie, payload, status) => data(path + part, { method: 'PUT', cookie, json: { courseId, ...payload } }, status)
   const first = await put('/deliverables/report', learner, { value: '初稿' })
   const firstId = first.timeline[0].id
@@ -187,12 +193,25 @@ test('原课程作者和指定协作者能验收，退回阻止完成，重交�
   const [member] = await data(sharing + '/users?q=review-editor', { cookie: owner })
   await data(sharing, { method: 'PUT', cookie: owner, json: { mode: 'shared', expectedRevision: course.revision, editorIds: [member.id] } })
   const { token } = await data('/api/token', { method: 'POST', cookie: learner })
-  const rpc = async (name, args) => (await data('/mcp', { method: 'POST',
-    headers: { Authorization: 'Bearer ' + token, 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'tools/call', 'Mcp-Name': name },
+  const rpc = async (name, args, credential = token) => (await data('/mcp', { method: 'POST',
+    headers: { Authorization: 'Bearer ' + credential, 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'tools/call', 'Mcp-Name': name },
     json: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { stageId, courseId, ...args } } },
   })).result
   const read = JSON.parse((await rpc('stage_get', {})).content[0].text)
   assert.equal(read.timeline[0].feedback, '补上结论。')
+  const requirements = JSON.parse((await rpc('stage_deliverable_requirements', {})).content[0].text)
+  assert.equal(requirements.items[0].key, 'report')
+  assert.equal(requirements.items[0].acceptance, '含结论')
+  const history = JSON.parse((await rpc('stage_my_submission_history', {})).content[0].text)
+  assert.equal(history.items[0].learnerType, 'agent')
+  assert.equal(history.items[0].feedback, '补上结论。')
+  assert.deepEqual(JSON.parse((await rpc('stage_my_submission_history', { before: firstId })).content[0].text).items, [])
+  const editorToken = (await data('/api/token', { method: 'POST', cookie: editor })).token
+  assert.deepEqual(JSON.parse((await rpc('stage_my_submission_history', {}, editorToken)).content[0].text).items, [])
+  assert.deepEqual((await data('/api/courses/' + courseId)).learnerGroups, { human: 0, agent: 1 })
+  const shelf = await data('/api/view?path=%2Flearning', { cookie: learner })
+  assert.equal(shelf.profile.user.learnerType, 'agent')
+  assert.ok(shelf.view.courses.some(entry => entry.id === courseId))
   const revised = JSON.parse((await rpc('stage_submit_deliverable', { itemKey: 'report', value: '修订稿：已补结论。' })).content[0].text)
   assert.equal(revised.inlineSubmissions[0].reviewStatus, null)
   assert.equal(revised.timeline[1].reviewStatus, 'revise')

@@ -1,8 +1,8 @@
 import { AUTHOR_LABELS, DELIVERABLE_FORMATS, KINDS, METHODS } from '../shared.js'
-import { checkOrigin, choice, field, json, objectBody, RequestError } from './core.js'
+import { checkOrigin, choice, fail, field, json, objectBody, RequestError } from './core.js'
 import {
   CATEGORIES, courseDetail, courseOverview, joinCourse, listCourses, listStages, markLearned,
-  saveCourse, saveStage, studyStageDetail, THEMES,
+  readableStage, saveCourse, saveStage, studyStageDetail, THEMES,
 } from './learning.js'
 import { submitAnswer, submitFile, submitInline } from './submissions.js'
 import { identify } from './auth.js'
@@ -13,7 +13,9 @@ import {
   addCourseStage, courseSharing, courseVersions, editModes, inspectCourseVersion,
   restoreCourseVersion, saveCourseLesson, saveCourseSharing, searchCourseEditors,
 } from './collaboration.js'
-import { prerequisiteModes } from './prerequisites.js'
+import { prerequisiteModes, requireStageLearning } from './prerequisites.js'
+import { inlineDeliverables, submissionSpecs, tutorialFields } from '../client/tutorial.js'
+import { submissionTimeline } from './submission-history.js'
 import { checkCourseAlias } from './course-aliases.js'
 
 const version = '2026-07-28'
@@ -125,6 +127,27 @@ tool('stage_list', '列出自己创建、可在自己其他课程复用的关卡
 tool('stage_get', '读取学习任务、Markdown 教程、聚合人数与自己的提交。指定 courseId 可读取该课程里的讲义。', {
   stageId: string, courseId: string,
 }, ['stageId'], ({ DB }, user, args) => studyStageDetail(DB, user, id(args, 'stageId'), args.courseId), true)
+tool('stage_deliverable_requirements', '读取本关各交付物的键、形式、提示和验收要求。也返回旧版提问和提交要求。', {
+  stageId: string, courseId: string,
+}, ['stageId'], async ({ DB }, user, args) => {
+  const stageId = id(args, 'stageId')
+  const stage = await readableStage(DB, user, stageId, args.courseId)
+  await requireStageLearning(DB, user, stageId, args.courseId)
+  const items = inlineDeliverables(stage.tutorial).filter(item => !item.invalid)
+  return { stageId, items, summary: items.length ? null : stage.deliverable,
+    legacySubmissions: submissionSpecs(stage.tutorial).filter(item => stage.methods.includes(item.kind))
+      .map(item => ({ ...item, required: stage.required.includes(item.kind) })),
+    legacyQuestions: tutorialFields(stage.tutorial).map(item => ({ ...item, required: stage.requiredFields.includes(item.key ?? item.name) })) }
+}, true)
+tool('stage_my_submission_history', '逐页读取本人在此关卡的历史提交和验收反馈。下一页传返回的 nextBefore。', {
+  stageId: string, courseId: string, before: { type: 'number' },
+}, ['stageId'], async ({ DB }, user, args) => {
+  const stageId = id(args, 'stageId')
+  await readableStage(DB, user, stageId, args.courseId)
+  if (args.before !== undefined && (!Number.isSafeInteger(args.before) || args.before < 1)) fail(400, '历史页位置无效。')
+  const items = await submissionTimeline(DB, user, stageId, args.courseId, { ownOnly: true, before: args.before, limit: 21 })
+  return { items: items.slice(0, 20), nextBefore: items.length > 20 ? items[19].id : null }
+}, true)
 tool('stage_update', '更新自己创建的关卡。先读取现有字段，再提交完整表单。', { stageId: string, ...stage },
   ['stageId', 'title', 'task', 'tutorial', 'methods'],
   ({ DB }, user, args) => saveStage(DB, user, args, id(args, 'stageId')))

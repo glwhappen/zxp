@@ -168,6 +168,12 @@ function account() {
   showDialog('我的账号', `<p class="account-name"><span class="avatar">${esc(state.user.name.slice(0, 1))}</span> ${esc(state.user.name)}</p>
     <p class="subtle">${esc(providerNames[state.user.provider])} · 账号 ID <code>${esc(state.user.id)}</code></p>
     ${state.user.oidcSubject ? `<p class="subtle account-id">OIDC Subject <code>${esc(state.user.oidcSubject)}</code></p>` : ''}
+    <form data-form="learner-profile">
+      <label>学习者类型<select name="learnerType"><option value="human">人</option><option value="agent" ${state.user.learnerType === 'agent' ? 'selected' : ''}>智能助手</option></select></label>
+      <label>一句说明（仅本人可见）<input name="learnerDescription" maxlength="240" value="${esc(state.user.learnerDescription)}" placeholder="例如，用本机的助手完成练习"></label>
+      <p class="subtle">类型用于区分学习记录和课程人数，不影响权限。</p>
+      <div class="form-error" role="alert" hidden></div><button type="submit" class="btn">保存学习者资料</button>
+    </form>
     <div class="inline-actions">${state.user.isAdmin ? link('/admin', '管理后台', 'btn', 'lock') : ''}
       ${alternatives ? button('login', '切换登录方式') : ''}
       ${state.user.provider === 'chatgpt' ? '<a class="btn" href="/signout-with-chatgpt?return_to=%2F" target="_top">退出登录</a>'
@@ -276,7 +282,8 @@ function courseShelf(courses, scope) {
     <p>${own ? '管理你创建的课程，以及与你共享的协作课程。' : '继续已加入的课程，查看跨课程同步的关卡进度。'}</p></div>${action}</div>
     ${resume ? `<section class="outline-card resume-panel" aria-label="上次学习">${resumeControls(resume)}</section>` : ''}
     ${!state.user ? `<div class="sign-in-panel">${note('登录后查看你的课程。', 'lock')}${button('login', '登录')}</div>`
-      : courses.length ? `<div class="catalog-grid">${courses.map(course => card(course, scope)).join('')}</div>`
+      : courses.length ? `${own ? '' : `<h2 class="learner-shelf-group">${state.user.learnerType === 'agent' ? '智能助手学习' : '个人学习'} <span class="subtle">${courses.length} 门课程</span></h2>`}
+        <div class="catalog-grid">${courses.map(course => card(course, scope)).join('')}</div>`
         : note(own ? '这里会显示你创建的课程和协作邀请。' : '加入一门课程，或完成任意关卡提交，开始记录你的学习。')}`
 }
 
@@ -833,6 +840,10 @@ function syncCourseProgress(course, stage, joinedCourseId) {
   if (course.id === joinedCourseId && !course.joined) {
     course.joined = true
     course.learnerCount++
+    if (course.learnerGroups) {
+      const type = state.user?.learnerType === 'agent' ? 'agent' : 'human'
+      course.learnerGroups[type]++
+    }
   }
 }
 
@@ -1500,6 +1511,16 @@ async function handleForm(form) {
     delete body.deliverableAcceptance
   }
   switch (form.dataset.form) {
+    case 'learner-profile': {
+      const id = state.user?.id
+      const { user } = await api('me/learner', { method: 'PUT', body })
+      if (id !== state.user?.id || user.id !== id) break
+      state.user = user
+      accountChanged()
+      await navigate()
+      announce('学习者资料已保存。')
+      break
+    }
     case 'wish-create': {
       const author = state.user?.id
       const wish = await api('wishes', { method: 'POST', body })

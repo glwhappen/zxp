@@ -112,7 +112,8 @@ export function coursePage(course, user) {
         ${course.canEdit ? link(coursePath(course) + '/edit', '编辑课程', 'btn', 'pen') : ''}
       </div>
       <p class="course-description">${esc(course.description)}</p>
-      <div class="intro-meta"><span>${icon('user', 16)}${esc(course.author)}</span><span>${icon('layers', 16)}${course.stageCount} 个关卡</span><span>${icon('users', 16)}${course.learnerCount} 人学习</span></div>
+      <div class="intro-meta"><span>${icon('user', 16)}${esc(course.author)}</span><span>${icon('layers', 16)}${course.stageCount} 个关卡</span><span>${icon('users', 16)}${course.learnerCount} 个账号学习</span>
+        ${course.learnerGroups ? `<span class="learner-groups">人 ${course.learnerGroups.human} · 智能助手 ${course.learnerGroups.agent}</span>` : ''}</div>
     </section>
     ${prerequisitePanel(course)}
     <section class="outline-card">
@@ -453,7 +454,7 @@ export function submissionTimeline(stage, course, signedIn) {
       const content = entry.filename
         ? `<a href="/api/stages/${key(stage.id)}/submission-file/${key(entry.id)}${query}">${esc(entry.filename)}</a>`
         : `<details><summary>查看提交内容</summary><p>${esc(entry.answer)}</p></details>`
-      return `<li><div class="timeline-meta"><strong>${esc(entry.submitter)}</strong><span>${esc(entry.item_name ?? LABELS[entry.kind])}</span>
+      return `<li><div class="timeline-meta"><strong>${esc(entry.submitter)}</strong>${entry.learnerType === 'agent' ? '<span class="visibility">智能助手</span>' : ''}<span>${esc(entry.item_name ?? LABELS[entry.kind])}</span>
         <time datetime="${esc(time)}">${esc(label)}</time></div>${content}
         ${entry.note ? `<p class="timeline-note">备注：${esc(entry.note)}</p>` : ''}
         <p class="timeline-note"><strong>${entry.reviewStatus === 'passed' ? '通过' : entry.reviewStatus === 'revise' ? '需要修改' : '待验收'}</strong>

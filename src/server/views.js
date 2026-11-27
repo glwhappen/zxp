@@ -4,9 +4,10 @@ import { courseDetail, courseOverview, listCourses, listStages, stageDetail, stu
 import { prerequisiteChoices } from './prerequisites.js'
 import { listWishes, wishDetail } from './wishes.js'
 import { resolveCourseId, resolveCourseStageId } from './course-access.js'
+import { learnerProfile } from './learner-profile.js'
 
-export function profileFor(user, settings) {
-  return { user, hosted: SITES_HOSTED, login: { methods: settings.methods, oidcLabel: settings.oidcLabel } }
+export async function profileFor(db, user, settings) {
+  return { user: await learnerProfile(db, user), hosted: SITES_HOSTED, login: { methods: settings.methods, oidcLabel: settings.oidcLabel } }
 }
 
 export async function readView(request, env, user, settings, path) {
