@@ -48,7 +48,7 @@ test('课程草稿包含发布字段、连续关卡、有说明的真实提交�
   assert.ok(agentCount >= 2)
 })
 
-test('三门重写的现有草稿逐关达到发布深度，提交点沿步骤分布', () => {
+test('重写课程逐关达到发布深度，提交点沿步骤分布', () => {
   const directory = new URL('../docs/course-drafts/rewrites/', import.meta.url)
   const rewritePlan = {
     '01-ai-excel-workbook.md': 6,
@@ -57,6 +57,7 @@ test('三门重写的现有草稿逐关达到发布深度，提交点沿步骤�
   }
   const files = readdirSync(directory).filter(file => file.endsWith('.md'))
   assert.ok(files.includes('01-ai-excel-workbook.md'))
+  assert.ok(files.includes('02-claude-feishu-pipeline.md'))
   for (const file of files) {
     const text = readFileSync(new URL(file, directory), 'utf8')
     const header = /^---\n([\s\S]+?)\n---\n/.exec(text)?.[1]
