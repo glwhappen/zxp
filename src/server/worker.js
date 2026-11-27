@@ -15,6 +15,7 @@ import {
 } from './learning.js'
 import { createNote, deleteNote, listNotes, updateNote } from './notes.js'
 import { downloadFile, downloadHistoricalFile, FILE_LIMIT, submitAnswer, submitFile, submitInline } from './submissions.js'
+import { reviewSubmission } from './submission-history.js'
 import { handleMcp } from './mcp.js'
 import { adminApi } from './admin.js'
 import { getLoginSettings } from './login-config.js'
@@ -123,6 +124,10 @@ async function api(request, env, url) {
     }
     if (id && action === 'submission-file' && extra && method === 'GET') {
       return downloadHistoricalFile(env, user, id, extra, url.searchParams.get('courseId'))
+    }
+    if (id && action === 'submission-review' && extra && method === 'PUT') {
+      requireUser(user)
+      return json({ timeline: await reviewSubmission(db, user, id, extra, await objectBody(request)) })
     }
     if (id && action === 'deliverables' && extra && method === 'PUT') {
       requireUser(user)

@@ -1,6 +1,7 @@
 import { choice, fail, field, rows, statement } from './core.js'
 import { publicCourse, readableCourse } from './course-access.js'
 import { inlineMissing } from './inline-requirements.js'
+import { reviewBlocked } from './submission-history.js'
 
 export const prerequisiteModes = ['required', 'recommended']
 export const prerequisiteLockMessage = '请先完成必修的前置课程。'
@@ -32,7 +33,7 @@ export function prerequisiteQuery(db, user, courseId) {
         LEFT JOIN course_stage_content l ON l.course_id = cs.course_id AND l.stage_id = cs.stage_id
         WHERE cs.course_id = c.id AND (NOT EXISTS (
           SELECT 1 FROM progress p WHERE p.stage_id = cs.stage_id AND p.user_id = ?1
-        ) OR ${inlineMissing('?1')} OR EXISTS (
+        ) OR ${inlineMissing('?1')} OR ${reviewBlocked('s.id', '?1')} OR EXISTS (
           SELECT 1 FROM json_each(COALESCE(l.required, s.required)) r WHERE NOT EXISTS (
             SELECT 1 FROM submissions sub WHERE sub.stage_id = s.id AND sub.user_id = ?1 AND sub.kind = r.value
           )

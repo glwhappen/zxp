@@ -868,7 +868,7 @@ function applyStage(stage, kind, context) {
     if (view.stage?.id === stage.id) view.stage = { ...view.stage,
       learned: stage.learned, submissions: stage.submissions, stats: stage.stats,
       missing: stage.missing, missingFields: stage.missingFields, answers: stage.answers, fieldStats: stage.fieldStats,
-      timeline: stage.timeline, inlineSubmissions: stage.inlineSubmissions, missingInline: stage.missingInline }
+      timeline: stage.timeline, inlineSubmissions: stage.inlineSubmissions, missingInline: stage.missingInline, reviewBlocked: stage.reviewBlocked }
     syncCourseProgress(view.course, stage, joinedCourseId)
     syncStageRules(view.course, stage)
   })
@@ -1655,6 +1655,21 @@ async function handleForm(form) {
       announce('关卡已保存。')
       break
     }
+    case 'submission-review': {
+      const context = state.current
+      const { stage, course } = context
+      const result = await api('stages/' + key(stage.id) + '/submission-review/' + key(form.dataset.id), {
+        method: 'PUT', body: { ...body, courseId: course.id },
+      })
+      views.invalidate((path, view) => view.type === 'explore' || view.type === 'shelf' || Boolean(view.course) || view.stage?.id === stage.id)
+      if (context !== state.current) break
+      stage.timeline = result.timeline
+      const panel = main.querySelector('[data-submission-timeline]')
+      panel.innerHTML = submissionTimeline(stage, course, Boolean(state.user))
+      panel.querySelector(`[data-id="${CSS.escape(form.dataset.id)}"]`)?.closest('details')?.querySelector('summary')?.focus()
+      announce('验收反馈已保存。')
+      break
+    }
     case 'deliverable': {
       if (!requireLogin()) break
       const context = state.current
@@ -1675,6 +1690,9 @@ async function handleForm(form) {
       applyStage(saved, 'deliverable', context)
       if (!form.isConnected || context !== state.current) break
       form.querySelector('[data-item-status]').textContent = '已交'
+      const feedback = form.querySelector('[data-item-feedback]')
+      feedback.hidden = true
+      feedback.textContent = ''
       if (fileFormat(format)) {
         const file = saved.inlineSubmissions.find(entry => entry.item_key === item)
         const attachment = document.createElement('a')

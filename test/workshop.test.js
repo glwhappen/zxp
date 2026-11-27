@@ -159,6 +159,50 @@ test('新库示例与正式探索目录分开，每个提交点后还有练习�
   }
 })
 
+test('原课程作者和指定协作者能验收，退回阻止完成，重交保留反馈', async () => {
+  const [owner, learner, editor] = await Promise.all(['review-author', 'review-learner', 'review-editor'].map(register))
+  const item = { key: 'report', name: '报告', format: 'text', prompt: '贴报告', acceptance: '含结论', required: true }
+  const course = await data('/api/courses', { method: 'POST', cookie: owner, json: {
+    title: '验收课', visibility: 'public', stageIds: ['draft'],
+    newStages: [{ clientId: 'draft', title: '第一关', task: '提交报告', tutorial: deliverableMarker(item) }],
+  } }, 201)
+  const courseId = course.id
+  const stageId = course.stages[0].id
+  const path = '/api/stages/' + stageId
+  const put = (part, cookie, payload, status) => data(path + part, { method: 'PUT', cookie, json: { courseId, ...payload } }, status)
+  const first = await put('/deliverables/report', learner, { value: '初稿' })
+  const firstId = first.timeline[0].id
+  const firstReview = '/submission-review/' + firstId
+  const feedback = { status: 'revise', feedback: '补上结论。' }
+  await put(firstReview, learner, feedback, 404)
+  await put(firstReview, editor, feedback, 404)
+  await put('/learned', learner, { learned: true })
+  await put(firstReview, owner, feedback)
+  const rejected = await data(path + '?courseId=' + courseId, { cookie: learner })
+  assert.equal(rejected.learned, false)
+  assert.equal(rejected.inlineSubmissions[0].reviewStatus, 'revise')
+  assert.equal(rejected.inlineSubmissions[0].feedback, feedback.feedback)
+  await put('/learned', learner, { learned: true }, 409)
+  const sharing = '/api/courses/' + courseId + '/sharing'
+  const [member] = await data(sharing + '/users?q=review-editor', { cookie: owner })
+  await data(sharing, { method: 'PUT', cookie: owner, json: { mode: 'shared', expectedRevision: course.revision, editorIds: [member.id] } })
+  const { token } = await data('/api/token', { method: 'POST', cookie: learner })
+  const rpc = async (name, args) => (await data('/mcp', { method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'tools/call', 'Mcp-Name': name },
+    json: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { stageId, courseId, ...args } } },
+  })).result
+  const read = JSON.parse((await rpc('stage_get', {})).content[0].text)
+  assert.equal(read.timeline[0].feedback, '补上结论。')
+  const revised = JSON.parse((await rpc('stage_submit_deliverable', { itemKey: 'report', value: '修订稿：已补结论。' })).content[0].text)
+  assert.equal(revised.inlineSubmissions[0].reviewStatus, null)
+  assert.equal(revised.timeline[1].reviewStatus, 'revise')
+  const passed = await put('/submission-review/' + revised.timeline[0].id, editor, { status: 'passed', feedback: '结论齐全。' })
+  assert.equal(passed.timeline[0].reviewStatus, 'passed')
+  assert.equal((await put('/learned', learner, { learned: true })).learned, true)
+  await put(firstReview, owner, feedback)
+  assert.equal((await data(path + '?courseId=' + courseId, { cookie: learner })).learned, true)
+})
+
 test('八种行内交付物独立保存，必填项计入进度，两张图片保持独立', async () => {
   const owner = await register('deliverable-block-author')
   const learner = await register('deliverable-block-learner')

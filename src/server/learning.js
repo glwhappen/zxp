@@ -4,7 +4,7 @@ import {
 import { choice, fail, field, requireUser, rows, statement } from './core.js'
 import { submissionSpecs, tutorialFields } from '../client/tutorial.js'
 import { listNotes } from './notes.js'
-import { submissionTimeline } from './submission-history.js'
+import { reviewBlocked, submissionTimeline } from './submission-history.js'
 import { inlineMissing, inlineMissingItems, readInlineRequirements } from './inline-requirements.js'
 import { ADMIN_LABELS, COURSE_LABELS, courseLabelKeys } from '../shared.js'
 import { commitCourse, courseAlias, editableCourse, expectEditor, expectRevision, guardCourse, publicCourse, readableCourse, sharedCourse, stageAlias } from './course-access.js'
@@ -37,6 +37,7 @@ const courseSelect = `
       LEFT JOIN course_stage_content l ON l.course_id = cs.course_id AND l.stage_id = cs.stage_id
       WHERE cs.course_id = c.id AND p.user_id = ?1
       AND NOT ${inlineMissing('?1')}
+      AND NOT ${reviewBlocked('s.id', '?1')}
       AND NOT EXISTS (SELECT 1 FROM json_each(COALESCE(l.required, s.required)) r WHERE NOT EXISTS (
         SELECT 1 FROM submissions sub WHERE sub.stage_id = cs.stage_id AND sub.user_id = ?1 AND sub.kind = r.value))
       AND NOT EXISTS (SELECT 1 FROM json_each(COALESCE(l.required_fields, '[]')) r WHERE NOT EXISTS (
@@ -69,6 +70,7 @@ export async function courseDetail(db, user, courseId) {
         COALESCE(l.methods, s.methods) AS methods, COALESCE(l.required, s.required) AS required,
         COALESCE(l.required_fields, '[]') AS required_fields, cs.requires,
         ${inlineMissing('?1')} AS missing_inline,
+        ${reviewBlocked('s.id', '?1')} AS review_blocked,
         EXISTS(SELECT 1 FROM progress p WHERE p.stage_id = s.id AND p.user_id = ?1) AS marked,
         (SELECT json_group_array(kind) FROM submissions sub WHERE sub.stage_id = s.id AND sub.user_id = ?1) AS submitted,
         (SELECT json_group_array(field) FROM stage_answers a WHERE a.stage_id = s.id AND a.user_id = ?1 AND trim(a.value) <> '') AS answered
@@ -99,7 +101,7 @@ export async function courseDetail(db, user, courseId) {
       missing,
       requiredFields, missingFields,
       requires: parseList(entry.requires).filter(dependency => known.has(dependency)),
-      learned: Boolean(entry.marked) && !missing.length && !missingFields.length && !entry.missing_inline,
+      learned: Boolean(entry.marked) && !missing.length && !missingFields.length && !entry.missing_inline && !entry.review_blocked,
       missingInline: Boolean(entry.missing_inline),
     }
   })
@@ -185,6 +187,7 @@ export async function stageDetail(db, user, stageId, courseId) {
       SELECT
         (SELECT COUNT(*) FROM progress WHERE stage_id = ?1) AS learned,
         EXISTS(SELECT 1 FROM progress WHERE stage_id = ?1 AND user_id = ?2) AS myLearned,
+        ${reviewBlocked('?1', '?2')} AS reviewBlocked,
         COUNT(CASE WHEN kind = 'answer' THEN 1 END) AS answer,
         COUNT(CASE WHEN kind = 'screenshot' THEN 1 END) AS screenshot,
         COUNT(CASE WHEN kind = 'file' THEN 1 END) AS file,
@@ -207,18 +210,22 @@ export async function stageDetail(db, user, stageId, courseId) {
     `, stageId),
   ])
   const stage = stageData(stageResult.results[0])
-  const { myLearned, ...stats } = counts.results[0]
+  const { myLearned, reviewBlocked: blocked, ...stats } = counts.results[0]
   const missing = missingRequired(stage.required, submissions.results.map(entry => entry.kind))
   const missingFields = missingRequired(stage.requiredFields, answers.results.filter(entry => entry.value.trim()).map(entry => entry.field))
   const [notes, timeline, inlineSubmissions] = await Promise.all([listNotes(db, user, stageId),
     submissionTimeline(db, user, stageId, courseId), rows(statement(db,
-      `SELECT i.item_key, i.format, i.value, i.filename, se.id AS eventId
-      FROM inline_submissions i LEFT JOIN submission_events se ON se.object_key = i.object_key
+      `SELECT i.item_key, i.format, i.value, i.filename, se.id AS eventId, se.review_status AS reviewStatus, se.review_feedback AS feedback
+      FROM inline_submissions i LEFT JOIN submission_events se ON se.id = (
+        SELECT e.id FROM submission_events e WHERE e.stage_id = i.stage_id AND e.user_id = i.user_id AND e.item_key = i.item_key
+        ORDER BY e.id DESC LIMIT 1
+      )
       WHERE i.stage_id = ? AND i.user_id = ?`, stageId, id))])
   const missingInline = inlineMissingItems(stage.inlineRequired, inlineSubmissions)
   const fields = new Set(tutorialFields(stage.tutorial).map(item => item.key ?? item.name))
   const fieldStats = fieldCounts.results.filter(item => fields.has(item.field))
-  return { ...stage, learned: Boolean(myLearned) && !missing.length && !missingFields.length && !missingInline.length, stats,
+  return { ...stage, learned: Boolean(myLearned) && !missing.length && !missingFields.length && !missingInline.length && !blocked,
+    reviewBlocked: Boolean(blocked), stats,
     submissions: submissions.results, answers: answers.results, fieldStats, missing, missingFields,
     notes: notes.notes, noteCanWrite: notes.canWrite, timeline, inlineSubmissions, missingInline }
 }
@@ -512,7 +519,12 @@ export async function markLearned(db, user, stageId, learned, courseId) {
     if (missingFields.length) fail(409, `请先填写必填提问：${missingFields.join('、')}。`)
     const inline = await rows(statement(db, 'SELECT item_key, format FROM inline_submissions WHERE stage_id = ? AND user_id = ?', stageId, id))
     if (inlineMissingItems(stage.inlineRequired, inline).length) fail(409, '请先完成教程里的必填交付物。')
-    await statement(db, 'INSERT OR IGNORE INTO progress (stage_id, user_id) VALUES (?, ?)', stageId, id).run()
+    const [gate] = await db.batch([
+      statement(db, `SELECT ${reviewBlocked('?1', '?2')} AS blocked`, stageId, id),
+      statement(db, `INSERT OR IGNORE INTO progress (stage_id, user_id)
+        SELECT ?1, ?2 WHERE NOT ${reviewBlocked('?1', '?2')}`, stageId, id),
+    ])
+    if (gate.results[0].blocked) fail(409, '有提交需要修改。请查看学习记录里的反馈，修改后重新提交。')
     await joinFromStage(db, user, courseId, stageId)
   } else {
     await statement(db, 'DELETE FROM progress WHERE stage_id = ? AND user_id = ?', stageId, id).run()

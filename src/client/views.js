@@ -162,13 +162,14 @@ export function submission(stage, kind, prompt = '') {
   if (kind === 'learned') {
     const missing = [...(stage.missing ?? []), ...(stage.missingFields ?? [])]
     const inlineRequired = stage.missingInline?.length > 0
-    const blocked = !stage.learned && (missing.length > 0 || inlineRequired)
-    const label = stage.learned ? '已学会 · 撤销' : blocked ? '请先完成必填项' : '标记学会了'
-    const attrs = blocked ? `disabled title="必填提交：${esc(kindLabels(missing))} 尚未完成"` : ''
+    const blocked = !stage.learned && (missing.length > 0 || inlineRequired || stage.reviewBlocked)
+    const label = stage.learned ? '已学会 · 撤销' : stage.reviewBlocked ? '请先修改提交' : blocked ? '请先完成必填项' : '标记学会了'
+    const attrs = blocked ? 'disabled' : ''
     return button('learned', label, stage.learned ? 'btn done' : 'btn', 'check', attrs)
       + `<small class="participation-count learned-count">已有 ${stage.stats?.learned ?? 0} 人学会</small>`
       + (blocked && missing.length ? `<p class="submit-hint">必填：${esc(kindLabels(missing))}</p>` : '')
       + (blocked && inlineRequired ? '<p class="submit-hint">请完成教程中标为必填的交付物。</p>' : '')
+      + (stage.reviewBlocked ? '<p class="submit-hint">有提交需要修改，请查看学习记录的反馈。</p>' : '')
   }
   const current = stage.submissions.find(entry => entry.kind === kind)
   const allowed = stage.methods.includes(kind)
@@ -309,7 +310,8 @@ function inlineSlot(stage, course, item, signedIn) {
   return `<form class="submission inline-deliverable" data-form="deliverable" data-item="${item.key}" data-format="${item.format}">
     ${prompt}<div class="deliverable-input">${input}</div>
     <div data-item-file>${file}</div><div class="form-error" role="alert" hidden></div>
-    <div class="submit-row"><span data-item-status role="status" class="subtle">${saved ? '已交' : '未交'}</span>
+    <p class="subtle" data-item-feedback${saved?.feedback ? '' : ' hidden'}>${esc(saved?.feedback)}</p>
+    <div class="submit-row"><span data-item-status role="status" class="subtle">${saved?.reviewStatus === 'revise' ? '需修改' : saved?.reviewStatus === 'passed' ? '已通过' : saved ? '已交' : '未交'}</span>
       <button class="btn primary">提交这一步</button></div></form>`
 }
 
@@ -453,7 +455,15 @@ export function submissionTimeline(stage, course, signedIn) {
         : `<details><summary>查看提交内容</summary><p>${esc(entry.answer)}</p></details>`
       return `<li><div class="timeline-meta"><strong>${esc(entry.submitter)}</strong><span>${esc(entry.item_name ?? LABELS[entry.kind])}</span>
         <time datetime="${esc(time)}">${esc(label)}</time></div>${content}
-        ${entry.note ? `<p class="timeline-note">备注：${esc(entry.note)}</p>` : ''}</li>`
+        ${entry.note ? `<p class="timeline-note">备注：${esc(entry.note)}</p>` : ''}
+        <p class="timeline-note"><strong>${entry.reviewStatus === 'passed' ? '通过' : entry.reviewStatus === 'revise' ? '需要修改' : '待验收'}</strong>
+          ${entry.feedback ? ` · ${esc(entry.feedback)}` : ''}</p>
+        ${course && entry.canReview ? `<details class="timeline-review"><summary>填写验收反馈</summary>
+          <form data-form="submission-review" data-id="${esc(entry.id)}">
+            <label>验收结果<select name="status"><option value="passed">通过</option><option value="revise" ${entry.reviewStatus === 'revise' ? 'selected' : ''}>需要修改</option></select></label>
+            <label>一句反馈<textarea name="feedback" rows="2" maxlength="1000" required>${esc(entry.feedback)}</textarea></label>
+            <div class="form-error" role="alert" hidden></div><button class="btn" type="submit">保存反馈</button>
+          </form></details>` : ''}</li>`
     }).join('')}</ol>`
 }
 

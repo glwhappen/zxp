@@ -4,7 +4,7 @@ import {
   CATEGORIES, courseDetail, courseOverview, joinCourse, listCourses, listStages, markLearned,
   saveCourse, saveStage, studyStageDetail, THEMES,
 } from './learning.js'
-import { submitAnswer, submitFile } from './submissions.js'
+import { submitAnswer, submitFile, submitInline } from './submissions.js'
 import { identify } from './auth.js'
 import {
   createWish, linkWishCourse, listWishes, rateWishCourse, replyToWish, setWishStatus, wishDetail, wishReplies,
@@ -132,18 +132,27 @@ tool('stage_mark_learned', '设置或撤销学会状态，同一个关卡在各�
   ['stageId', 'learned'], ({ DB }, user, args) => markLearned(DB, user, id(args, 'stageId'), args.learned, args.courseId))
 tool('stage_submit_answer', '保存或替换自己在这个关卡的文本答案。', { stageId: string, answer: string, courseId: string, note: string },
   ['stageId', 'answer'], ({ DB }, user, args) => submitAnswer(DB, user, id(args, 'stageId'), args.answer, args.courseId, args.note))
+
+function submittedBytes(base64) {
+  const value = field(base64, '文件内容', 2_796_204)
+  let bytes
+  try { bytes = Uint8Array.from(atob(value), character => character.charCodeAt(0)) } catch {
+    throw new RequestError(400, 'Base64 文件内容无效。')
+  }
+  if (bytes.length > 2 * 1024 * 1024) throw new RequestError(413, 'MCP 文件上限为 2 MiB。')
+  return bytes
+}
+
 tool('stage_submit_file', '上传或替换这个关卡的截图或文件。内容用标准 Base64 编码，编码前最多 2 MiB。',
   { stageId: string, kind: enumeration(['screenshot', 'file']), filename: string, base64: string, courseId: string, note: string },
-  ['stageId', 'kind', 'filename', 'base64'], (env, user, args) => {
-    const kind = choice(args.kind, ['screenshot', 'file'], '提交类型')
-    const value = field(args.base64, '文件内容', 2_796_204)
-    let bytes
-    try { bytes = Uint8Array.from(atob(value), character => character.charCodeAt(0)) } catch {
-      throw new RequestError(400, 'Base64 文件内容无效。')
-    }
-    if (bytes.length > 2 * 1024 * 1024) throw new RequestError(413, 'MCP 文件上限为 2 MiB。')
-    return submitFile(env, user, id(args, 'stageId'), kind, args.filename, bytes, args.courseId, args.note)
-  })
+  ['stageId', 'kind', 'filename', 'base64'], (env, user, args) => submitFile(env, user, id(args, 'stageId'),
+    choice(args.kind, ['screenshot', 'file'], '提交类型'), args.filename, submittedBytes(args.base64), args.courseId, args.note))
+tool('stage_submit_deliverable', '按交付物键提交或修改。文本、单选和链接用字符串，多选用字符串数组，图片和文件用文件名和 Base64。',
+  { stageId: string, courseId: string, itemKey: string, value: { anyOf: [string, array(string)] }, filename: string, base64: string },
+  ['stageId', 'itemKey'], (env, user, args) => submitInline(env, user, id(args, 'stageId'), id(args, 'itemKey'), {
+    courseId: args.courseId, value: args.value, filename: args.filename,
+    bytes: args.base64 === undefined ? undefined : submittedBytes(args.base64),
+  }))
 
 const wishId = { wishId: string }
 const wishCourse = { ...wishId, courseId: string }
@@ -166,6 +175,14 @@ tool('wish_rate_course', '仅许愿者可对关联课程点赞、点踩或撤销
 }, ['wishId', 'courseId', 'reaction'], ({ DB }, user, args) => rateWishCourse(DB, user, id(args, 'wishId'), id(args, 'courseId'), args))
 tool('wish_set_status', '仅许愿者可完结或重新打开自己的许愿。', { ...wishId, status: enumeration(['open', 'closed']) },
   ['wishId', 'status'], ({ DB }, user, args) => setWishStatus(DB, user, id(args, 'wishId'), args))
+
+function checksType(schema, value) {
+  if (schema.anyOf) return schema.anyOf.some(option => checksType(option, value))
+  if (schema.type === 'array') return Array.isArray(value)
+  if (schema.type === 'null') return value === null
+  if (schema.type === 'object') return value !== null && typeof value === 'object' && !Array.isArray(value)
+  return typeof value === schema.type
+}
 
 export async function handleMcp(request, env) {
   checkOrigin(request)
@@ -208,7 +225,7 @@ export async function handleMcp(request, env) {
       const { properties, required } = tool.definition.inputSchema
       if (required.some(key => !Object.hasOwn(args, key)) || Object.keys(args).some(key => {
         if (!Object.hasOwn(properties, key)) return true
-        return properties[key].type === 'array' ? !Array.isArray(args[key]) : typeof args[key] !== properties[key].type
+        return !checksType(properties[key], args[key])
       })) return fault(-32602, 'Invalid tool arguments')
       const user = await identify(request, env, { mcp: true })
       if (!user) return json({ ...response, error: { code: -32001, message: '请先连接账号或提供有效的 MCP 令牌。' } },
