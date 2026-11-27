@@ -5,6 +5,7 @@ import { createCourseAutosave } from './course-autosave.js'
 import { filterCatalog } from './course-catalog.js'
 import { courseStart, lessonNeighbors } from './lesson-navigation.js'
 import { createStudyResume } from './study-resume.js'
+import { moveCourseStage } from './stage-order.js'
 import { mountCourseAliasCheck } from './course-alias-check.js'
 import { lessonBlocks, lessonPayload, lessonReferences, mergeTextBlocks, quickBlock, quickFieldPreview, quickLesson, updateBlock } from './quick-lesson.js'
 import { captureScreenshot, pasteScreenshot } from './screen-capture.js'
@@ -1416,14 +1417,25 @@ async function handleAction(control) {
       break
     case 'move-up':
     case 'move-down': {
-      const ids = state.editor.ids
-      const i = ids.indexOf(id)
-      const j = i + (action === 'move-up' ? -1 : 1)
-      if (i >= 0 && j >= 0 && j < ids.length) [ids[i], ids[j]] = [ids[j], ids[i]]
-      pruneRequires()
+      const editor = state.editor
+      const moveUp = action === 'move-up'
+      const result = moveCourseStage(editor.ids, editor.requires, id, moveUp ? -1 : 1)
+      const title = stageId => editor.available.find(stage => stage.id === stageId)?.title ?? stageId
+      if (result.conflict) {
+        const { dependent, prerequisite } = result.conflict
+        announce(`未移动：「${title(prerequisite)}」是「${title(dependent)}」的前置关卡，必须排在它前面。`, true)
+        control.disabled = false
+        control.focus()
+        break
+      }
+      if (result.ids === editor.ids) break
+      editor.ids = result.ids
       paintPicked()
       queueCourseDraft()
-      main.querySelector(`[data-action="${action}"][data-id="${CSS.escape(id)}"]:not(:disabled)`)?.focus()
+      const enabledMove = moveAction => main.querySelector(`[data-action="${moveAction}"][data-id="${CSS.escape(id)}"]:not(:disabled)`)
+      const focus = enabledMove(action) ?? enabledMove(moveUp ? 'move-down' : 'move-up')
+      focus?.focus()
+      announce(`「${title(id)}」已移到第 ${result.ids.indexOf(id) + 1} 关。`)
       break
     }
   }

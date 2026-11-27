@@ -478,6 +478,7 @@ export function courseEditor(editor) {
         ${!item.id || item.owned ? button('pick-stage', '引用已有', 'btn', 'link') : ''}${button('new-stage', '新建关卡', 'btn', 'plus')}
       </div></div>
       <div data-picked-stages>${pickedStages(editor)}</div>
+      <p class="subtle">用上移和下移调整顺序。前置关卡必须排在依赖它的关卡之前。</p>
       <p class="subtle">同一个关卡可以出现在多门课里。关卡没有单独的可见性：课程公开后，课程里的关卡就跟着公开。</p>
       <div class="form-error" role="alert" hidden></div><div class="submit-row"><button class="btn primary">${item.id ? '保存一个版本' : '创建课程'}</button></div>
     </form>`
