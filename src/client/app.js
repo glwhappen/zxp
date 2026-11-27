@@ -3,6 +3,7 @@ import { adminPage, providerNames } from './admin.js'
 import { createViewCache } from './view-cache.js'
 import { createCourseAutosave } from './course-autosave.js'
 import { filterCatalog } from './course-catalog.js'
+import { courseStart, lessonNeighbors } from './lesson-navigation.js'
 import { mountCourseAliasCheck } from './course-alias-check.js'
 import { lessonBlocks, lessonPayload, lessonReferences, mergeTextBlocks, quickBlock, quickFieldPreview, quickLesson, updateBlock } from './quick-lesson.js'
 import { captureScreenshot, pasteScreenshot } from './screen-capture.js'
@@ -10,7 +11,7 @@ import { courseHistory, courseSharingForm, courseVersionPreview, editorChoices }
 import { wishBoard, wishCoursePicker, wishCourses, wishDiscussion, wishForm, wishHeading, wishPage, wishPath } from './wishes.js'
 import { askMarker, hasSubmissionMarker, submissionKinds, submissionMarker, submissionSpecs, widgetMarker } from './tutorial.js'
 import {
-  button, card, categories, courseEditor, coursePage, coursePath, esc, hero, key, lessonWidget, link, note, notesPanel, outline,
+  button, card, categories, courseEditor, coursePage, coursePath, esc, hero, key, lessonNavigation, lessonWidget, link, note, notesPanel, outline,
   pickedStages, prerequisiteEditor, progress, stageEditor, stagePage, stagePath, stageStats, submission,
 } from './views.js'
 
@@ -340,12 +341,9 @@ function warmView(path) {
 }
 
 function warmNext(view, version) {
-  if (!view.course?.stages.length || view.course.learningLocked) return
-  const stages = view.course.stages
-  const index = view.stage ? stages.findIndex(stage => stage.id === view.stage.id) : -1
-  const next = view.stage
-    ? stages[index + 1] : stages.find(stage => !stage.learned) ?? stages[0]
-  if (!next) return
+  if (!['course', 'stage'].includes(view.type)) return
+  const next = view.stage ? lessonNeighbors(view.course, view.stage.id)?.next : courseStart(view.course)?.stage
+  if (!next || next.locked) return
   setTimeout(() => {
     if (version === navigation) warmView(stagePath(next.id, view.course))
   }, 120)
@@ -876,6 +874,8 @@ function applyStage(stage, kind, context) {
     syncCourseProgress(course, stage, joinedCourseId)
     syncStageRules(course, stage)
     main.querySelector('[data-outline]').innerHTML = progress(course) + outline(course, stage.id)
+    const navigation = main.querySelector('[data-lesson-navigation]')
+    if (navigation) navigation.innerHTML = lessonNavigation(course, stage.id)
   }
 }
 

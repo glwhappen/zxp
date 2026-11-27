@@ -191,6 +191,10 @@ progress::-webkit-progress-value { background: var(--accent); }
 .stat-main { display: inline-flex; gap: 5px; align-items: center; color: var(--accent-dark); }
 .lesson-outline { position: sticky; top: 16px; padding: 17px; }
 .lesson-outline h2 { font-size: 16px; }
+.lesson-nav { display: grid; gap: 10px; }
+.lesson-nav-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.lesson-nav-actions .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.lesson-nav-actions .primary { margin-left: auto; }
 .markdown { margin-top: 16px; line-height: 1.85; font-size: 16px; color: #4d425b; overflow-wrap: anywhere; }
 .markdown p { line-height: inherit; }
 .markdown > * + * { margin-top: 16px; }

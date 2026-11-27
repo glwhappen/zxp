@@ -2,6 +2,7 @@ import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { COURSE_LABELS, kindLabels, LABELS } from '../shared.js'
 import { icon } from './icons.js'
+import { courseStart, lessonNeighbors } from './lesson-navigation.js'
 import { contentWidget, layoutTutorial, submissionKinds } from './tutorial.js'
 
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
@@ -89,7 +90,7 @@ export function hero(course) {
 }
 
 export function coursePage(course, user) {
-  const next = course.learningLocked ? null : course.stages.find(stage => !stage.learned) ?? course.stages[0]
+  const start = courseStart(course)
   return `<p class="breadcrumb">${link('/', '探索课程', 'back', 'left')}</p>
     <section class="course-intro theme-${theme(course)}">
       <div class="cover-icon">${icon(topicIcon(course), 30)}</div>
@@ -98,7 +99,7 @@ export function coursePage(course, user) {
         <h1>${esc(course.title)}</h1>
       </div>
       <div class="intro-actions">
-        ${next ? link(stagePath(next.id, course), course.completedCount ? '继续学习' : '开始学习', 'btn primary', 'play') : ''}
+        ${start ? link(stagePath(start.stage.id, course), start.review ? '复习课程' : course.completedCount ? '继续学习' : '开始学习', 'btn primary', 'play') : ''}
         ${!course.learningLocked && !course.joined && !course.owned ? button('join', '加入我的学习', 'btn', 'plus') : ''}
         ${course.canEdit ? link(coursePath(course) + '/edit', '编辑课程', 'btn', 'pen') : ''}
       </div>
@@ -287,13 +288,31 @@ function tutorialPanel(stage, signedIn) {
 // 「标记学会了」在教程末尾再放一次：learned 是每个关卡都有的方式，不依赖有没有作业提交。
 function finishPanel(stage) {
   const hint = stage.required?.length || stage.requiredFields?.length
-    ? '完成必填提交后，点右边的按钮记录学习进度。'
-    : '点右边的按钮记录学习进度，之后随时可以回来撤销。'
+    ? '完成必填提交后，点「学会了」记录进度。'
+    : '点「学会了」记录进度，之后也可以回来撤销。'
   return `<section class="lesson-panel lesson-finish">
     <div><h2>${icon('check', 20)} 学完这一关了吗？</h2>
       <p class="subtle">${hint}</p></div>
     <div data-submission="learned">${submission(stage, 'learned')}</div>
   </section>`
+}
+
+export function lessonNavigation(course, stageId) {
+  const neighbors = lessonNeighbors(course, stageId)
+  if (!neighbors) return ''
+  const { previous, next, nextRequirements, allLearned } = neighbors
+  const status = allLearned ? '已学完全部关卡，随时可以回来复习。'
+    : next?.locked ? (nextRequirements.length
+      ? `下一关未解锁。请先学会：${nextRequirements.map(stage => `「${esc(stage.title)}」`).join('、')}。`
+      : '下一关未解锁，请先查看课程目录。')
+      : next ? '' : '这是最后一关。回到课程可以查看还有哪些关卡没学完。'
+  return `<nav class="lesson-panel lesson-nav" aria-label="关卡切换">
+    <div class="lesson-nav-actions">
+      ${previous ? link(stagePath(previous.id, course), '上一关：' + esc(previous.title), 'btn', 'left') : ''}
+      ${next && !next.locked ? link(stagePath(next.id, course), '下一关：' + esc(next.title), 'btn primary', 'arrow')
+        : link(coursePath(course), allLearned ? '查看课程进度' : '返回课程目录', 'btn', 'layers')}
+    </div>
+    ${status ? `<p class="subtle" role="status">${status}</p>` : ''}</nav>`
 }
 
 // 关卡底部的笔记/讨论：笔记可选公开或私有，公开的其他人可以回复。
@@ -359,6 +378,7 @@ export function stagePage(stage, course, entry, signedIn) {
         <section class="task-box"><h2>${icon('target', 20)} 学习任务</h2><p>${esc(stage.task)}</p></section>
         ${tutorialPanel(stage, signedIn)}
         ${finishPanel(stage)}
+        ${course ? `<div data-lesson-navigation>${lessonNavigation(course, stage.id)}</div>` : ''}
       </article>`
   return `<p class="breadcrumb">${course ? link(coursePath(course), esc(course.title), 'back', 'left') : link('/stages', '我的关卡', 'back', 'left')}</p>
     <div class="learning-layout ${course ? '' : 'standalone'}">
