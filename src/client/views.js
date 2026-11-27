@@ -303,29 +303,45 @@ export function deliverableProgress(stage) {
   return `<p class="subtle deliverable-progress">本关 ${items.length} 个交付物，已交 ${items.filter(item => currentDeliverable(stage, item)).length} 个</p>`
 }
 
+function statusState(saved) {
+  if (!saved) return 'empty'
+  if (saved.reviewStatus === 'revise') return 'revise'
+  if (saved.reviewStatus === 'passed') return 'passed'
+  return 'submitted'
+}
+
 function inlineSlot(stage, course, item, signedIn) {
   const saved = currentDeliverable(stage, item)
   const name = esc(item.name)
   const value = saved?.value ?? ''
   const selected = item.format === 'multiple' && value ? JSON.parse(value) : [value]
-  const prompt = `<h3>${name} <span class="subtle">${formats[item.format]}${item.required ? ' · 必填' : ''}</span></h3>
-    <p>${esc(item.prompt)}</p><p class="subtle">验收：${esc(item.acceptance)}</p>`
-  if (!signedIn) return `<section class="submission inline-deliverable">${prompt}${button('login', '登录后提交', 'btn')}</section>`
-  const input = choiceFormat(item.format)
-    ? item.options.map(option => `<label><input name="value" type="${item.format === 'single' ? 'radio' : 'checkbox'}" value="${esc(option)}"
-      ${selected.includes(option) ? 'checked' : ''} ${item.format === 'single' ? 'required' : ''}> ${esc(option)}</label>`).join('')
-    : fileFormat(item.format)
-      ? `<input name="upload" type="file" aria-label="${name}" ${item.format === 'image' ? 'accept="image/png,image/jpeg,image/gif,image/webp"' : ''} required>`
-      : ['text', 'output'].includes(item.format)
-        ? `<textarea name="value" aria-label="${name}" rows="4" maxlength="20000" ${item.format === 'output' ? 'class="deliverable-output" spellcheck="false"' : ''} required>${esc(value)}</textarea>`
-        : `<input name="value" aria-label="${name}" type="${item.format === 'link' ? 'url' : 'text'}"
-          maxlength="${item.format === 'link' ? 2000 : 500}" value="${esc(value)}" required>`
+  const head = `<div class="deliverable-head"><span class="deliverable-name">${name}</span>
+    <span class="deliverable-tag">${formats[item.format]}${item.required ? ' · 必填' : ''}</span></div>`
+  const body = `<p class="deliverable-prompt">${esc(item.prompt)}</p>
+    ${item.acceptance ? `<p class="deliverable-accept"><span>验收</span>${esc(item.acceptance)}</p>` : ''}`
+  if (!signedIn) return `<section class="inline-deliverable">${head}${body}<div class="deliverable-actions">${button('login', '登录后提交', 'btn')}</div></section>`
+  let input
+  if (choiceFormat(item.format)) {
+    const type = item.format === 'single' ? 'radio' : 'checkbox'
+    input = `<div class="deliverable-choice">${item.options.map(option => `<label class="choice">
+      <input name="value" type="${type}" value="${esc(option)}" ${selected.includes(option) ? 'checked' : ''} ${type === 'radio' ? 'required' : ''}>
+      <span>${esc(option)}</span></label>`).join('')}</div>`
+  } else if (fileFormat(item.format)) {
+    input = `<div class="upload-row"><label class="file-picker">${icon('upload', 18)}<span>选择${item.format === 'image' ? '图片' : '文件'}</span>
+      <input name="upload" type="file" aria-label="${name}" ${item.format === 'image' ? 'accept="image/png,image/jpeg,image/gif,image/webp"' : ''} required></label>
+      <span class="file-label">图片不超过 10 MB</span></div>`
+  } else if (['text', 'output'].includes(item.format)) {
+    input = `<textarea name="value" aria-label="${name}" rows="4" maxlength="20000" placeholder="${item.format === 'output' ? '粘贴命令输出或结果' : '在这里写下你的回答'}" ${item.format === 'output' ? 'class="deliverable-output" spellcheck="false"' : ''} required>${esc(value)}</textarea>`
+  } else {
+    input = `<input name="value" aria-label="${name}" type="${item.format === 'link' ? 'url' : 'text'}"
+      maxlength="${item.format === 'link' ? 2000 : 500}" value="${esc(value)}" placeholder="${item.format === 'link' ? 'https://' : '写下简短的回答'}" required>`
+  }
   const file = saved?.filename ? `<a href="/api/stages/${key(stage.id)}/submission-file/${key(saved.eventId)}${course ? '?courseId=' + key(course.id) : ''}">${esc(saved.filename)}</a>` : ''
-  return `<form class="submission inline-deliverable" data-form="deliverable" data-item="${item.key}" data-format="${item.format}">
-    ${prompt}<div class="deliverable-input">${input}</div>
-    <div data-item-file>${file}</div><div class="form-error" role="alert" hidden></div>
-    <p class="subtle" data-item-feedback${saved?.feedback ? '' : ' hidden'}>${esc(saved?.feedback)}</p>
-    <div class="submit-row"><span data-item-status role="status" class="subtle">${inlineSubmissionStatus(saved)}</span>
+  return `<form class="inline-deliverable" data-form="deliverable" data-item="${item.key}" data-format="${item.format}">
+    ${head}${body}<div class="deliverable-input">${input}</div>
+    <div class="deliverable-file" data-item-file>${file}</div><div class="form-error" role="alert" hidden></div>
+    <p class="deliverable-feedback" data-item-feedback${saved?.feedback ? '' : ' hidden'}>${esc(saved?.feedback)}</p>
+    <div class="deliverable-actions"><span data-item-status role="status" class="deliverable-status" data-state="${statusState(saved)}">${inlineSubmissionStatus(saved)}</span>
       <button class="btn primary">提交这一步</button></div></form>`
 }
 
