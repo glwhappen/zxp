@@ -138,10 +138,10 @@ prerequisites: "一台电脑（Windows 10 以上或 macOS）、能上网、能�
 如果列表里有一排现成的应用，寻找名字明确写着「自定义机器人」的那一项。添加完成后返回实验室群，再从「···」→「群设置」→「群机器人」打开它的详情，确认名称与你刚设的一样。以后检查安全设置也走这个入口。群名改了或者会话被别人改过备注时，仍然从机器人实际所在的群查看详情。
 
 **复制地址。** 添加成功后会弹出一个页面，上面有一条 `https://open.feishu.cn/open-apis/bot/v2/hook/xxxxxxxx` 的地址。
-点「复制」。**这条地址 = 你群里的发言权，谁拿到都能往你群里发消息**，所以：
+点「复制」。**这条地址等于你群里的发言权**，谁拿到都能往你群里发消息。
 
-- ⚠️ 不要发到公开群、不要截图露出完整地址、不要提交给任何网站。
-- 交作业时把中间一段换成 `***`，只留开头和结尾几位。
+这门课里你**直接把真实地址填进下面的交付物**就行：后面的每一步会把它自动带进提示词，不用再复制粘贴。
+这条地址只存在你自己的学习记录里，别人看不到；学完想收回，回群设置把机器人删掉或重新添加一个，旧地址立刻失效。
 
 **设置安全。** 同一个页面往下滚，有三种安全设置，任选一种：
 
@@ -161,7 +161,7 @@ prerequisites: "一台电脑（Windows 10 以上或 macOS）、能上网、能�
 
 如果剪贴板会跨设备同步，或同一台电脑会被家人、同事共用，操作完可以再复制一句普通文字覆盖当前剪贴板，并留意系统有没有保留剪贴板历史。发现完整地址已经进入群聊、公开仓库或求助截图时，回到机器人列表移除旧机器人，重建后用新地址做下一关。
 
-{{deliverable:{"key": "webhook-masked", "name": "打码后的 Webhook", "format": "text", "required": true, "prompt": "把 Webhook 地址打码后贴出来（开头 open-apis/bot/v2/hook/ 和末尾 4 位保留，中间用 *** 代替），再写一句你选的安全设置和关键词。", "acceptance": "以 https://open.feishu.cn/open-apis/bot/v2/hook/ 开头、末尾 4 位保留，中间用 *** 代替；同时写明安全设置与关键词。"}}}
+{{deliverable:{"key": "webhook", "name": "你的 Webhook 地址", "format": "link", "required": true, "prompt": "把群机器人的 Webhook 地址原样填进来（就是刚才复制的那条）。", "acceptance": "以 https://open.feishu.cn/open-apis/bot/v2/hook/ 开头，后面接一长串字符；格式不对会当场提示。", "pattern": "^https://open\\.feishu\\.cn/open-apis/bot/v2/hook/[A-Za-z0-9_-]{8,}$", "patternHint": "看起来不是飞书群机器人的地址：应以 https://open.feishu.cn/open-apis/bot/v2/hook/ 开头，后面接一长串字符。"}}}
 
 ## 关卡 5 ｜ 发出人生第一条机器人消息（不用写代码）
 - 一句话目标：群里出现一条你自己发出去的消息。
@@ -181,7 +181,7 @@ prerequisites: "一台电脑（Windows 10 以上或 macOS）、能上网、能�
 ```prompt 让 AI 帮你拼一条发消息的命令
 我要往飞书群机器人发一条文本消息，请给我一条可以直接粘贴到终端运行的 curl 命令。
 
-- Webhook 地址：https://open.feishu.cn/open-apis/bot/v2/hook/【这里粘贴你的完整地址】
+- Webhook 地址：{{value:webhook}}
 - 安全设置是「自定义关键词」，关键词是：打卡
 - 我想让消息内容是：今天的实验开始了，打卡成功
 - 我的系统是：【Windows / macOS】
@@ -228,7 +228,7 @@ prerequisites: "一台电脑（Windows 10 以上或 macOS）、能上网、能�
 ```prompt 让 AI 写一张飞书卡片
 帮我写一条飞书群机器人的卡片消息（interactive 类型），用 curl 直接发送。
 
-- Webhook 地址：https://open.feishu.cn/open-apis/bot/v2/hook/【粘贴你的地址】
+- Webhook 地址：{{value:webhook}}
 - 安全关键词：打卡（卡片正文里要出现这两个字）
 - 卡片内容：标题「今日打卡」，正文分三行——日期、一句鼓励的话、一个待办事项
 - 底部加一个按钮，文字「去打卡」，点击打开 https://www.feishu.cn
@@ -277,7 +277,7 @@ prerequisites: "一台电脑（Windows 10 以上或 macOS）、能上网、能�
 ```prompt 让 AI 给我一个定时推送方案
 我要让飞书群机器人每天早上 9 点自动发一条消息，用我自己的电脑做定时任务。
 
-- Webhook 地址：https://open.feishu.cn/open-apis/bot/v2/hook/【粘贴你的地址】
+- Webhook 地址：{{value:webhook}}
 - 安全关键词：打卡
 - 每天要发的内容：今天的日期 + 一句鼓励的话（内容你可以让它随机）
 - 我的系统是：【Windows 11 / macOS】
@@ -442,11 +442,3 @@ prerequisites: "一台电脑（Windows 10 以上或 macOS）、能上网、能�
 
 {{deliverable:{"key": "final-note", "name": "现在的状态与下一步", "format": "text", "required": true, "prompt": "写 3 行：你的机器人现在每天做什么、跑在哪里、下一步想改成什么。", "acceptance": "按提示提交，内容与本步骤要求一致。"}}}
 
----
-
-## 素材出处（发布时删掉）
-
-- 飞书自定义机器人 Webhook 机制、三种安全设置、消息类型（text / interactive 卡片）：飞书开放平台官方文档「自定义机器人」章节。
-- 「先用关键词、别一上来用签名校验」这条建议来自本机实践：`/root/scripts/` 里有多个往飞书/微信推送的脚本，签名校验是用来防伪的，对单人测试是纯负担。
-- 系列定位：入门（本课，Webhook 最小闭环）→ 会对话的机器人（自建应用 + 事件订阅）→ 每日简报（取数 + 定时 + 卡片）。
-- 课程形态（AI 代做 → 回来提交验证）对应 `docs/GOAL-20261127.md` 阶段 E/G：交付物要能在正文中间插入、每步都能交、每步都能验。
