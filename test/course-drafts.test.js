@@ -56,8 +56,7 @@ test('重写课程逐关达到发布深度，提交点沿步骤分布', () => {
     '03-oidc-website-login.md': 5,
   }
   const files = readdirSync(directory).filter(file => file.endsWith('.md'))
-  assert.ok(files.includes('01-ai-excel-workbook.md'))
-  assert.ok(files.includes('02-claude-feishu-pipeline.md'))
+  for (const file of Object.keys(rewritePlan)) assert.ok(files.includes(file), `缺少重写课程 ${file}`)
   for (const file of files) {
     const text = readFileSync(new URL(file, directory), 'utf8')
     const header = /^---\n([\s\S]+?)\n---\n/.exec(text)?.[1]
