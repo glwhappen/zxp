@@ -1956,7 +1956,9 @@ function setDeliverableFile(form, file) {
     preview.hidden = false
   }
   form.classList.add('has-upload')
-  announce('已粘贴到「' + (form.querySelector('.deliverable-name')?.textContent ?? '交付物') + '」，确认无误后点提交。')
+  const status = form.querySelector('[data-item-status]')
+  if (status) status.textContent = '提交中…'
+  if (form.dataset.auto === '1' && state.user && !form.dataset.pending) form.requestSubmit()
 }
 
 document.addEventListener('click', async event => {
@@ -2043,6 +2045,19 @@ document.addEventListener('click', async event => {
   if (control.dataset.action === 'quick-text') event.preventDefault()
   control.disabled = true
   try { await handleAction(control) } catch (error) { announce(error.message, true) } finally { control.disabled = false }
+})
+
+document.addEventListener('change', event => {
+  const form = event.target.closest?.('form[data-form="deliverable"][data-auto]')
+  if (!form || form.dataset.pending) return
+  if (!state.user) return
+  const format = form.dataset.format
+  if (format === 'confirm' && !event.target.checked) return
+  if (format === 'multiple') {
+    const chosen = [...form.querySelectorAll('input[name="value"]:checked')]
+    if (!chosen.length) return
+  }
+  form.requestSubmit()
 })
 
 document.addEventListener('submit', async event => {

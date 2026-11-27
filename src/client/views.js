@@ -343,12 +343,16 @@ function inlineSlot(stage, course, item, signedIn) {
   }
   const file = saved?.filename ? `<a href="/api/stages/${key(stage.id)}/submission-file/${key(saved.eventId)}${course ? '?courseId=' + key(course.id) : ''}">${esc(saved.filename)}</a>` : ''
   const upload = fileFormat(item.format) ? ' data-upload="1"' : ''
-  return `<form class="inline-deliverable" data-form="deliverable" data-item="${item.key}" data-format="${item.format}"${upload}>
+  const auto = item.format === 'confirm' || choiceFormat(item.format) || fileFormat(item.format)
+  const action = auto
+    ? `<span class="deliverable-auto" data-item-auto>${fileFormat(item.format) ? '选好或粘贴后自动提交' : '选中即提交'}</span>`
+    : '<button class="btn primary">保存这一项</button>'
+  return `<form class="inline-deliverable" data-form="deliverable" data-item="${item.key}" data-format="${item.format}"${upload}${auto ? ' data-auto="1"' : ''}>
     ${head}${body}<div class="deliverable-input">${input}</div>
     <div class="deliverable-file" data-item-file>${file}</div><div class="form-error" role="alert" hidden></div>
     <p class="deliverable-feedback" data-item-feedback${saved?.feedback ? '' : ' hidden'}>${esc(saved?.feedback)}</p>
     <div class="deliverable-actions"><span data-item-status role="status" class="deliverable-status" data-state="${statusState(saved)}">${inlineSubmissionStatus(saved)}</span>
-      <button class="btn primary">提交这一步</button></div></form>`
+      ${action}</div></form>`
 }
 
 export function inlineSubmissionStatus(saved) {
