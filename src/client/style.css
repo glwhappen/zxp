@@ -457,6 +457,8 @@ dialog[open] { display: flex; flex-direction: column; max-height: calc(100dvh - 
 .course-version-preview { display: grid; gap: 10px; }
 .course-version-preview p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wish-filters { margin: 0 0 12px; }
+.wish-results { margin-bottom: 8px; }
+.wish-status-help { margin-top: 7px; }
 .wish-list, .wish-thread, .wish-course-list { padding: 0; list-style: none; }
 .wish-list { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .wish-list li + li { border-top: 1px solid var(--line); }
@@ -465,7 +467,7 @@ dialog[open] { display: flex; flex-direction: column; max-height: calc(100dvh - 
 .wish-list a:focus-visible { outline-offset: -3px; }
 .wish-list-title, .wish-meta, .wish-reactions, .wish-pages, .wish-byline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .wish-list-title strong, .wish-title h1 { overflow-wrap: anywhere; }
-.wish-list-main p { color: var(--muted); margin: 4px 0 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.wish-list-main p { color: var(--muted); margin: 4px 0 5px; overflow-wrap: anywhere; font-size: 14px; }
 .wish-counts { display: flex; gap: 12px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .wish-counts svg { margin-right: 2px; }
 .wish-status { font-weight: 670; white-space: nowrap; font-size: 12px; border-radius: 999px; padding: 3px 8px; color: #244d3a; background: #e6f4ea; }

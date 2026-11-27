@@ -304,7 +304,7 @@ function paintView({ profile, view }, path) {
     case 'library': stagesPage(view.stages); break
     case 'wishes':
       state.current = { wishes: view.wishes, listRequest: 0 }
-      main.innerHTML = wishBoard(view.wishes)
+      main.innerHTML = wishBoard(view.wishes, state.user)
       break
     case 'wish':
       state.current = { wish: view.wish, userId: state.user?.id, moreReplies: false }
@@ -913,14 +913,20 @@ function screenshotOptions(context) {
   }
 }
 
-async function filterWishes(status, page) {
+async function filterWishes(status, page, control) {
   const context = state.current
   const request = ++context.listRequest
   const data = await api('wishes?' + new URLSearchParams({ status, page }))
   if (context !== state.current || request !== context.listRequest) return
   context.wishes = data
-  main.innerHTML = wishBoard(data)
-  if (page > 1) main.querySelector('.wish-board').scrollIntoView({ block: 'start' })
+  const restoreFocus = document.activeElement === control || document.activeElement === document.body
+  main.innerHTML = wishBoard(data, state.user)
+  if (restoreFocus) {
+    const target = control.dataset.action === 'wish-filter'
+      ? main.querySelector('[data-action="wish-filter"][aria-pressed="true"]')
+      : main.querySelector('#wish-results')
+    target?.focus()
+  }
 }
 
 function applyWish(updated, context) {
@@ -1098,10 +1104,10 @@ async function handleAction(control) {
       if (requireLogin()) showDialog('发布课程许愿', wishForm(), true)
       break
     case 'wish-filter':
-      await filterWishes(control.dataset.status, 1)
+      await filterWishes(control.dataset.status, 1, control)
       break
     case 'wish-page':
-      await filterWishes(state.current.wishes.status, Number(control.dataset.page))
+      await filterWishes(state.current.wishes.status, Number(control.dataset.page), control)
       break
     case 'wish-older': {
       const context = state.current
@@ -1120,7 +1126,7 @@ async function handleAction(control) {
       const courses = cached?.fresh ? cached.data.view.courses : await api('courses')
       if (context !== state.current) break
       const linked = new Set(context.wish.courses.map(course => course.id))
-      showDialog('关联公开课程', wishCoursePicker(courses.filter(course => !linked.has(course.id))), true)
+      showDialog('推荐公开课程', wishCoursePicker(courses.filter(course => !linked.has(course.id))), true)
       dialog.querySelector('input')?.focus()
       break
     }
@@ -1128,7 +1134,7 @@ async function handleAction(control) {
       const context = state.current
       const updated = await updateWish('courses', 'POST', { courseId: id }, context)
       if (updated && dialog.contains(control)) dialog.close()
-      announce('课程已关联。')
+      announce('课程已推荐。')
       break
     }
     case 'wish-vote':

@@ -14,17 +14,18 @@ function statusLabel(status) {
     : '<span class="wish-status">讨论中</span>'
 }
 
-export function wishBoard(data) {
+export function wishBoard(data, user) {
   const labels = [['open', '讨论中'], ['closed', '已完结'], ['all', '全部']]
   const messages = { open: '还没有讨论中的许愿。', closed: '还没有已完结的许愿。', all: '还没有课程许愿。' }
   return `<div class="page-heading section-head"><div><h1>课程许愿</h1>
-    <p>说说你想学什么、想怎么学。找到合适的课程，也可以回来分享。</p></div>
-    ${button('wish-new', '发布许愿', 'btn primary', 'plus')}</div>
+    <p>没找到想学的课？写下想掌握的技能或想完成的作品，邀请大家回复或推荐课程。</p></div>
+    ${button(user ? 'wish-new' : 'login', user ? '发布许愿' : '登录后发布许愿', 'btn primary', 'plus')}</div>
     <section class="wish-board">
       <div class="filter-row wish-filters" role="group" aria-label="筛选许愿">
         ${labels.map(([status, label]) => button('wish-filter', label, 'filter', null,
           `data-status="${status}" aria-pressed="${data.status === status}"`)).join('')}
       </div>
+      <p id="wish-results" class="subtle wish-results" tabindex="-1" role="status">本页 ${data.items.length} 条许愿</p>
       ${data.items.length ? `<ul class="wish-list">${data.items.map(item => `<li>
         <a href="${wishPath(item.id)}" data-link>
           <div class="wish-list-main"><div class="wish-list-title">${statusLabel(item.status)}<strong>${esc(item.title)}</strong></div>
@@ -58,7 +59,8 @@ export function wishHeading(wish) {
     <div class="section-head wish-title"><h1>${esc(wish.title)}</h1>
       ${wish.mine ? button('wish-status', open ? '标记完结' : '重新打开', open ? 'btn done' : 'btn',
         open ? 'check' : 'spark', `data-status="${open ? 'closed' : 'open'}"`) : ''}
-    </div>`
+    </div>
+    ${wish.mine ? '<p class="subtle wish-status-help">找到合适的课程或不再征集时，可标记完结；之后仍可重新打开。</p>' : ''}`
 }
 
 export function wishDiscussion(wish) {
@@ -79,7 +81,7 @@ export function wishCourses(wish) {
         button('wish-vote', label, 'filter', reaction === 'up' ? 'up' : 'down',
           `data-id="${esc(course.id)}" data-reaction="${course.reaction === reaction ? 'none' : reaction}" aria-pressed="${course.reaction === reaction}"`)).join('')}
     </div>` : course.reaction ? `<p class="subtle wish-recommendation">许愿者已${course.reaction === 'up' ? '点赞' : '点踩'}</p>` : ''}
-  </li>`).join('')}</ul>` : '<p class="subtle wish-empty-links">还没有关联课程。</p>'
+  </li>`).join('')}</ul>` : '<p class="subtle wish-empty-links">还没有推荐。找到能解决这个学习需求的公开课程，就可以推荐到这里。</p>'
 }
 
 export function wishPage(wish, user) {
@@ -92,7 +94,7 @@ export function wishPage(wish, user) {
           ${wish.approach ? `<h2>想怎么学</h2><p class="wish-text">${esc(wish.approach)}</p>` : ''}
         </section>
         <section class="outline-card">
-          <h2>讨论</h2>
+          <h2>讨论</h2><p class="subtle wish-status-help">可以补充学习场景，也可以给出做法或学习路线。</p>
           <div data-wish-discussion>${wishDiscussion(wish)}</div>
           ${user ? `<form class="wish-reply" data-form="wish-reply">
             <label>回复<textarea name="body" rows="4" maxlength="4000" placeholder="分享建议、学习路线或课程线索" required></textarea></label>
@@ -101,14 +103,14 @@ export function wishPage(wish, user) {
         </section>
       </div>
       <aside class="outline-card wish-related">
-        <div class="section-head"><h2>关联课程</h2>${button('wish-picker', '关联课程', 'btn', 'link')}</div>
+        <div class="section-head"><h2>推荐课程</h2>${button(user ? 'wish-picker' : 'login', user ? '推荐公开课程' : '登录后推荐', 'btn', 'link')}</div>
         <div data-wish-courses>${wishCourses(wish)}</div>
       </aside>
     </div>`
 }
 
 export function wishCoursePicker(courses) {
-  if (!courses.length) return note('没有其他可关联的公开课程。')
+  if (!courses.length) return note('没有其他可推荐的公开课程。')
   return `<label>搜索公开课程<input type="search" maxlength="100" placeholder="输入课程名称或作者" data-wish-course-filter></label>
     <div class="stage-options">${courses.map(course => `<button type="button" class="stage-option" data-action="wish-attach"
       data-id="${esc(course.id)}"><span class="step-text"><strong>${esc(course.title)}</strong>
