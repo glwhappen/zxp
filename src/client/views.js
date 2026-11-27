@@ -325,8 +325,15 @@ function inlineSlot(stage, course, item, signedIn) {
     ${prompt}<div class="deliverable-input">${input}</div>
     <div data-item-file>${file}</div><div class="form-error" role="alert" hidden></div>
     <p class="subtle" data-item-feedback${saved?.feedback ? '' : ' hidden'}>${esc(saved?.feedback)}</p>
-    <div class="submit-row"><span data-item-status role="status" class="subtle">${saved?.reviewStatus === 'revise' ? '需修改' : saved?.reviewStatus === 'passed' ? '已通过' : saved ? '已交' : '未交'}</span>
+    <div class="submit-row"><span data-item-status role="status" class="subtle">${inlineSubmissionStatus(saved)}</span>
       <button class="btn primary">提交这一步</button></div></form>`
+}
+
+export function inlineSubmissionStatus(saved) {
+  if (!saved) return '未交'
+  if (saved.reviewStatus === 'revise') return '需修改'
+  if (saved.reviewStatus === 'passed') return '已通过'
+  return '已交'
 }
 
 function tutorialPanel(stage, signedIn, course) {

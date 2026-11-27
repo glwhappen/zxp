@@ -11,7 +11,7 @@ import { checkOrigin, fail, json, objectBody, readBytes, RequestError, requireUs
 import { seedExamples } from './examples.js'
 import {
   courseDetail, courseOverview, joinCourse, listCourses, listStages, markLearned, ownedStage,
-  saveCourse, saveFieldAnswer, saveStage, studyStageDetail,
+  saveCourse, saveFieldAnswer, saveStage, stageDetail, studyStageDetail,
 } from './learning.js'
 import { createNote, deleteNote, listNotes, updateNote } from './notes.js'
 import { downloadFile, downloadHistoricalFile, FILE_LIMIT, submitAnswer, submitFile, submitInline } from './submissions.js'
@@ -141,7 +141,9 @@ async function api(request, env, url) {
     }
     if (id && action === 'submission-review' && extra && method === 'PUT') {
       requireUser(user)
-      return json({ timeline: await reviewSubmission(db, user, id, extra, await objectBody(request)) })
+      const data = await objectBody(request)
+      await reviewSubmission(db, user, id, extra, data)
+      return json(await stageDetail(db, user, id, data.courseId.trim()))
     }
     if (id && action === 'deliverables' && extra && method === 'PUT') {
       requireUser(user)

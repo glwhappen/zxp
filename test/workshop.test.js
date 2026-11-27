@@ -279,6 +279,13 @@ test('原课程作者和指定协作者能验收，退回阻止完成，重交�
   assert.equal((await put('/learned', learner, { learned: true })).learned, true)
   await put(firstReview, owner, feedback)
   assert.equal((await data(path + '?courseId=' + courseId, { cookie: learner })).learned, true)
+  const own = await put('/deliverables/report', owner, { value: '作者试做稿' })
+  await put('/learned', owner, { learned: true })
+  const ownReview = await put('/submission-review/' + own.timeline[0].id, owner, feedback)
+  assert.equal(ownReview.learned, false)
+  assert.equal(ownReview.reviewBlocked, true)
+  assert.equal(ownReview.inlineSubmissions[0].reviewStatus, 'revise')
+  assert.equal(ownReview.inlineSubmissions[0].feedback, feedback.feedback)
 })
 
 test('八种行内交付物独立保存，必填项计入进度，两张图片保持独立', async () => {

@@ -16,7 +16,7 @@ import { askMarker, hasSubmissionMarker, inlineDeliverables, submissionKinds, su
 import { choiceFormat, deliverableMarker, fileFormat } from './inline-deliverables.js'
 import {
   button, card, categories, courseEditor, coursePage, coursePath, deliverableProgress, esc, hero, key, lessonNavigation, lessonWidget, link, note, notesPanel, outline,
-  pickedStages, prerequisiteEditor, progress, resumeControls, stageEditor, stagePage, stagePath, stageStats, submission, submissionTimeline,
+  inlineSubmissionStatus, pickedStages, prerequisiteEditor, progress, resumeControls, stageEditor, stagePage, stagePath, stageStats, submission, submissionTimeline,
 } from './views.js'
 
 const main = document.querySelector('#main')
@@ -903,7 +903,7 @@ function applyNotes(result, context) {
 
 function applyStage(stage, kind, context) {
   if (context.userId !== state.user?.id) return
-  const joinedCourseId = kind !== 'learned' || stage.learned ? context.course?.id : null
+  const joinedCourseId = kind !== 'review' && (kind !== 'learned' || stage.learned) ? context.course?.id : null
   const changesEnrollment = joinedCourseId && !context.course.joined
   views.invalidate((path, view) => (view.type === 'shelf' && (view.scope === 'joined' || changesEnrollment))
     || view.type === 'explore' || (kind === 'learned' && view.course?.prerequisites?.length > 0)
@@ -932,8 +932,17 @@ function applyStage(stage, kind, context) {
     if (focused) slot.querySelector('button:not(:disabled)')?.focus({ preventScroll: true })
   }
   if (kind !== 'learned') renderLearned(stage)
-  if (['answer', 'file', 'screenshot', 'deliverable'].includes(kind)) {
+  if (['answer', 'file', 'screenshot', 'deliverable', 'review'].includes(kind)) {
     main.querySelector('[data-submission-timeline]').innerHTML = submissionTimeline(stage, context.course, Boolean(state.user))
+  }
+  if (kind === 'review' || kind === 'deliverable') {
+    for (const form of main.querySelectorAll('form[data-form="deliverable"]')) {
+      const saved = stage.inlineSubmissions.find(entry => entry.item_key === form.dataset.item)
+      form.querySelector('[data-item-status]').textContent = inlineSubmissionStatus(saved)
+      const feedback = form.querySelector('[data-item-feedback]')
+      feedback.textContent = saved?.feedback ?? ''
+      feedback.hidden = !saved?.feedback
+    }
   }
   const itemProgress = main.querySelector('[data-deliverable-progress]')
   if (itemProgress) itemProgress.innerHTML = deliverableProgress(stage)
@@ -941,7 +950,7 @@ function applyStage(stage, kind, context) {
     const { course } = context
     syncCourseProgress(course, stage, joinedCourseId)
     syncStageRules(course, stage)
-    studyResume.remember(state.user, course, stage.id, true)
+    if (kind !== 'review') studyResume.remember(state.user, course, stage.id, true)
     main.querySelector('[data-outline]').innerHTML = progress(course) + outline(course, stage.id)
     const navigation = main.querySelector('[data-lesson-navigation]')
     if (navigation) navigation.innerHTML = lessonNavigation(course, stage.id)
@@ -1752,10 +1761,9 @@ async function handleForm(form) {
         method: 'PUT', body: { ...body, courseId: course.id },
       })
       views.invalidate((path, view) => view.type === 'explore' || view.type === 'shelf' || Boolean(view.course) || view.stage?.id === stage.id)
+      applyStage(result, 'review', context)
       if (context !== state.current) break
-      stage.timeline = result.timeline
       const panel = main.querySelector('[data-submission-timeline]')
-      panel.innerHTML = submissionTimeline(stage, course, Boolean(state.user))
       panel.querySelector(`[data-id="${CSS.escape(form.dataset.id)}"]`)?.closest('details')?.querySelector('summary')?.focus()
       announce('验收反馈已保存。')
       break
@@ -1779,10 +1787,6 @@ async function handleForm(form) {
       }
       applyStage(saved, 'deliverable', context)
       if (!form.isConnected || context !== state.current) break
-      form.querySelector('[data-item-status]').textContent = '已交'
-      const feedback = form.querySelector('[data-item-feedback]')
-      feedback.hidden = true
-      feedback.textContent = ''
       if (fileFormat(format)) {
         const file = saved.inlineSubmissions.find(entry => entry.item_key === item)
         const attachment = document.createElement('a')

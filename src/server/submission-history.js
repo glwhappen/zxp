@@ -46,7 +46,6 @@ export async function reviewSubmission(db, user, stageId, eventId, input) {
     )`, stageId, actor, courseId, Number(eventId)),
   ])
   if (!result.results.length) fail(404, '找不到可验收的提交。')
-  return submissionTimeline(db, user, stageId, courseId)
 }
 
 export async function historicalFile(db, user, stageId, eventId, courseId) {
