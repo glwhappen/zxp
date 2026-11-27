@@ -71,13 +71,20 @@ export function card(course, scope) {
     </div></a>`
 }
 
-export function hero(course) {
+export function resumeControls(resume) {
+  const path = coursePath(resume.courseId) + '/stage/' + key(resume.stageId)
+  return `<div class="resume-controls">${link(path, '继续学习', 'btn primary', 'play')}
+    <p class="resume-label">${esc(resume.courseTitle)} · ${esc(resume.stageTitle)}</p></div>`
+}
+
+export function hero(course, resume) {
   return `<section class="hero">
     <div class="hero-copy">
       <div class="hero-label">${icon('spark', 16)} 知行谱</div>
       <h1>用实战关卡学新技能</h1><p>选一门课程，跟着讲义动手做，提交练习并记录每一关的进度。</p>
-      <div class="hero-actions"><a class="btn primary" href="#catalog-title">浏览课程 ${icon('arrow', 17)}</a>
-        ${course ? link(coursePath(course), '推荐：' + esc(course.title), 'hero-meta') : ''}</div>
+      ${resume ? resumeControls(resume) : ''}
+      <div class="hero-actions"><a class="btn ${resume ? '' : 'primary'}" href="#catalog-title">浏览课程 ${icon('arrow', 17)}</a>
+        ${course && !resume ? link(coursePath(course), '推荐：' + esc(course.title), 'hero-meta') : ''}</div>
     </div>
     <div class="hero-visual" aria-hidden="true">
       <div class="hero-grid"></div><div class="hero-halo"></div>

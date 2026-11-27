@@ -77,6 +77,9 @@ h1 { font-size: clamp(27px, 3.5vw, 36px); line-height: 1.27; letter-spacing: -.0
 .hero p { margin: 12px 0 21px; color: #514268; font-size: 15px; }
 .hero .primary { min-height: 43px; padding: 0 16px; }
 .hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.resume-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.resume-controls .resume-label { margin: 0; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.hero .resume-controls { margin-bottom: 12px; }
 .hero-meta { color: #5b4877; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 #catalog-title { scroll-margin-top: 85px; }
 .hero-visual { position: relative; width: 43%; min-width: 285px; overflow: hidden; }

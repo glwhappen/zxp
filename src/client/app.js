@@ -4,6 +4,7 @@ import { createViewCache } from './view-cache.js'
 import { createCourseAutosave } from './course-autosave.js'
 import { filterCatalog } from './course-catalog.js'
 import { courseStart, lessonNeighbors } from './lesson-navigation.js'
+import { createStudyResume } from './study-resume.js'
 import { mountCourseAliasCheck } from './course-alias-check.js'
 import { lessonBlocks, lessonPayload, lessonReferences, mergeTextBlocks, quickBlock, quickFieldPreview, quickLesson, updateBlock } from './quick-lesson.js'
 import { captureScreenshot, pasteScreenshot } from './screen-capture.js'
@@ -12,7 +13,7 @@ import { wishBoard, wishCoursePicker, wishCourses, wishDiscussion, wishForm, wis
 import { askMarker, hasSubmissionMarker, submissionKinds, submissionMarker, submissionSpecs, widgetMarker } from './tutorial.js'
 import {
   button, card, categories, courseEditor, coursePage, coursePath, esc, hero, key, lessonNavigation, lessonWidget, link, note, notesPanel, outline,
-  pickedStages, prerequisiteEditor, progress, stageEditor, stagePage, stagePath, stageStats, submission,
+  pickedStages, prerequisiteEditor, progress, resumeControls, stageEditor, stagePage, stagePath, stageStats, submission,
 } from './views.js'
 
 const main = document.querySelector('#main')
@@ -22,6 +23,7 @@ const dialog = document.querySelector('#dialog')
 const toast = document.querySelector('#toast')
 const navigationProgress = document.querySelector('#navigation-progress')
 const productName = '知行谱'
+const studyResume = createStudyResume(() => window.localStorage)
 const state = { user: null, hosted: false, login: { methods: {} }, path: '', category: '', query: '', current: null, editor: null }
 let navigation = 0
 let toastTimeout
@@ -229,7 +231,7 @@ function paintShell() {
 
 function paintExplore(courses) {
   const featured = courses.find(course => course.id === 'ai-image')
-  main.innerHTML = `${hero(featured)}
+  main.innerHTML = `${hero(featured, studyResume.read(state.user))}
     <section class="catalog" aria-labelledby="catalog-title">
       <div class="section-head"><h2 id="catalog-title" tabindex="-1">所有课程</h2><span class="subtle" data-course-count role="status"></span></div>
       <div class="filter-row" role="group" aria-label="按分类筛选">
@@ -257,8 +259,10 @@ function paintResults(courses) {
 function courseShelf(courses, scope) {
   const own = scope === 'owned'
   const action = own ? button('create-course', '创建课程', 'btn primary', 'plus') : link('/', '探索课程', 'btn primary', 'compass')
+  const resume = !own && studyResume.read(state.user)
   main.innerHTML = `<div class="page-heading section-head"><div><h1>${own ? '我的创作' : '我的学习'}</h1>
     <p>${own ? '管理你创建的课程，以及与你共享的协作课程。' : '继续已加入的课程，查看跨课程同步的关卡进度。'}</p></div>${action}</div>
+    ${resume ? `<section class="outline-card resume-panel" aria-label="上次学习">${resumeControls(resume)}</section>` : ''}
     ${!state.user ? `<div class="sign-in-panel">${note('登录后查看你的课程。', 'lock')}${button('login', '登录')}</div>`
       : courses.length ? `<div class="catalog-grid">${courses.map(course => card(course, scope)).join('')}</div>`
         : note(own ? '这里会显示你创建的课程和协作邀请。' : '加入一门课程，或完成任意关卡提交，开始记录你的学习。')}`
@@ -315,6 +319,7 @@ function paintView({ profile, view }, path) {
       break
     case 'stage':
       state.current = { course: view.course, stage: view.stage, userId: state.user?.id }
+      studyResume.remember(state.user, view.course, view.stage.id)
       if (view.course && !views.read(coursePath(view.course))) {
         cachePage(coursePath(view.course), { type: 'course', course: view.course })
       }
@@ -844,7 +849,7 @@ function applyStage(stage, kind, context) {
   const joinedCourseId = kind !== 'learned' || stage.learned ? context.course?.id : null
   const changesEnrollment = joinedCourseId && !context.course.joined
   views.invalidate((path, view) => (view.type === 'shelf' && (view.scope === 'joined' || changesEnrollment))
-    || (changesEnrollment && view.type === 'explore') || (kind === 'learned' && view.course?.prerequisites?.length > 0)
+    || view.type === 'explore' || (kind === 'learned' && view.course?.prerequisites?.length > 0)
     || (view.course?.id !== context.course?.id
       && (view.stage?.id === stage.id || view.course?.stages.some(item => item.id === stage.id))))
   views.update(view => {
@@ -873,6 +878,7 @@ function applyStage(stage, kind, context) {
     const { course } = context
     syncCourseProgress(course, stage, joinedCourseId)
     syncStageRules(course, stage)
+    studyResume.remember(state.user, course, stage.id, true)
     main.querySelector('[data-outline]').innerHTML = progress(course) + outline(course, stage.id)
     const navigation = main.querySelector('[data-lesson-navigation]')
     if (navigation) navigation.innerHTML = lessonNavigation(course, stage.id)
