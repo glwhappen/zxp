@@ -5,7 +5,7 @@ import { icon } from './icons.js'
 import { courseStart, lessonNeighbors } from './lesson-navigation.js'
 import { contentWidget, inlineDeliverables, layoutTutorial, submissionKinds } from './tutorial.js'
 import { choiceFormat, fileFormat, formats } from './inline-deliverables.js'
-import { resolveConditionals } from './conditionals.js'
+import { fillTutorialValues } from './tutorial-values.js'
 import { lessonQualityMessage } from './lesson-quality.js'
 
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
@@ -361,18 +361,6 @@ export function inlineSubmissionStatus(saved) {
   if (saved.reviewStatus === 'revise') return '需修改'
   if (saved.reviewStatus === 'passed') return '已通过'
   return '已交'
-}
-
-// 教程里的 {{value:key}} 会换成学习者在同一门课里已经提交过的内容（例如自己填的 Webhook 地址），
-// 这样下一步的提示词可以直接复制使用。值来自用户自己，仍然去掉可能破坏 Markdown/HTML 的字符。
-export function fillTutorialValues(markdown, values) {
-  if (!markdown || !values) return markdown
-  markdown = resolveConditionals(markdown, values)
-  return markdown.replace(/\{\{value:([a-z0-9-]{1,64})\}\}/g, (whole, key) => {
-    const value = values[key]
-    if (typeof value !== 'string' || !value.trim()) return whole
-    return value.trim().replace(/[<>`]/g, '').replace(/\s+/g, ' ')
-  })
 }
 
 function tutorialPanel(stage, signedIn, course) {
