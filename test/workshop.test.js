@@ -331,6 +331,43 @@ test('八种行内交付物独立保存，必填项计入进度，两张图片�
   assert.equal((await data('/api/courses/' + course.id, { cookie: learner })).completedCount, 1)
 })
 
+test('确认勾选与格式校验拦截非法提交，课程内已填内容可被教程引用', async () => {
+  const owner = await register('confirm-pattern-author')
+  const learner = await register('confirm-pattern-learner')
+  const items = [
+    { key: 'os', format: 'single', name: '系统', prompt: '你用什么系统', acceptance: '选一个', required: true,
+      options: ['Windows', 'macOS'] },
+    { key: 'agree', format: 'confirm', name: '确认已读完', prompt: '确认读完了说明', acceptance: '勾选即可', required: true },
+    { key: 'hook', format: 'link', name: '地址', prompt: '填地址', acceptance: '飞书机器人地址', required: true,
+      pattern: '^https://open\\.feishu\\.cn/open-apis/bot/v2/hook/[A-Za-z0-9_-]{8,}$', patternHint: '这不是飞书机器人地址' },
+  ]
+  const tutorial = items.map(item => '完成 ' + item.name + ' 这一步\n\n' + deliverableMarker(item)).join('\n\n') + '\n\n收尾。'
+  const course = await data('/api/courses', { method: 'POST', cookie: owner, json: {
+    title: '确认与校验练习', visibility: 'public', stageIds: ['draft'],
+    newStages: [{ clientId: 'draft', title: '练习关', task: '逐项提交', tutorial }],
+  } }, 201)
+  const stagePath = '/api/stages/' + course.stages[0].id
+  const submit = (key, value, status = 200) => data(stagePath + '/deliverables/' + key, {
+    method: 'PUT', cookie: learner, json: { courseId: course.id, value },
+  }, status)
+
+  await data(stagePath + '/learned', { method: 'PUT', cookie: learner,
+    json: { learned: true, courseId: course.id } }, 409)
+  await submit('agree', 'yes', 400)
+  await submit('hook', 'https://example.com/not-feishu', 400)
+  const rejected = await submit('hook', 'https://example.com/not-feishu', 400)
+  assert.match(rejected.error, /这不是飞书机器人地址/)
+
+  await submit('agree', 'done')
+  await submit('os', 'Windows')
+  const saved = await submit('hook', 'https://open.feishu.cn/open-apis/bot/v2/hook/abcdef12-3456')
+  assert.equal(saved.values.hook, 'https://open.feishu.cn/open-apis/bot/v2/hook/abcdef12-3456')
+  assert.equal(saved.values.os, 'Windows')
+  assert.deepEqual(saved.missingInline, [])
+  assert.equal((await data(stagePath + '/learned', { method: 'PUT', cookie: learner,
+    json: { learned: true, courseId: course.id } })).learned, true)
+})
+
 test('交付物随关卡提供，旧更新不清除，私有课程不泄露', async () => {
   const owner = await register('deliverable-owner')
   const stranger = await register('deliverable-reader')

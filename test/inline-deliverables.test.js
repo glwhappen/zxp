@@ -25,3 +25,19 @@ test('同一编号重复或标记错误时不能保存', () => {
   assert.throws(() => readInlineRequirements(first + '\n\n' + first), /不能重复/)
   assert.throws(() => readInlineRequirements('{{deliverable:{}}}'), /格式不完整/)
 })
+
+test('确认勾选不需要选项，格式校验只接受能编译的正则并保留提示', () => {
+  const confirm = JSON.parse(deliverableMarker({ key: 'agree', name: '确认已读完', format: 'confirm',
+    prompt: '确认读完了说明', acceptance: '勾选即可', required: true }).slice('{{deliverable:'.length, -2))
+  assert.equal(inlineDeliverables(deliverableMarker(confirm))[0].format, 'confirm')
+  assert.equal(inlineDeliverables(deliverableMarker({ ...confirm, options: ['甲'] }))[0].invalid, true)
+
+  const guarded = JSON.parse(deliverableMarker({ key: 'hook', name: '地址', format: 'link', prompt: '填地址',
+    acceptance: '飞书机器人地址', required: true, pattern: '^https://open\\.feishu\\.cn/', patternHint: '不是飞书地址' })
+    .slice('{{deliverable:'.length, -2))
+  const parsed = inlineDeliverables(deliverableMarker(guarded))[0]
+  assert.equal(parsed.pattern, '^https://open\\.feishu\\.cn/')
+  assert.equal(parsed.patternHint, '不是飞书地址')
+  assert.equal(inlineDeliverables(deliverableMarker({ ...guarded, pattern: 'https://([' }))[0].invalid, true)
+  assert.equal(inlineDeliverables(deliverableMarker({ ...guarded, patternHint: ' ' }))[0].invalid, true)
+})
